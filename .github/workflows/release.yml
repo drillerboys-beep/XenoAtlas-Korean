@@ -4,6 +4,13 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: '압축 파일을 새로 만들어 바꿔 넣을 릴리스 태그(예: v1.0.0). 비우면 빌드만 합니다.'
+        required: false
+        default: ''
+env:
+  REL_TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,7 +37,7 @@ jobs:
           # 한글 파일 이름이 윈도우 탐색기에서 깨지지 않도록 UTF-8 표시를 넣어 묶습니다
           python3 - <<'PY'
           import os, zipfile
-          out = "XenoAtlas-Korean_%s.zip" % os.environ["GITHUB_REF_NAME"]
+          out = "XenoAtlas-Korean_%s.zip" % (os.environ.get("REL_TAG") or os.environ["GITHUB_REF_NAME"])
           with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
               for base, _, files in os.walk("dist/XenoAtlas-Korean"):
                   for f in sorted(files):
@@ -44,7 +51,13 @@ jobs:
                           z.writestr(zi, fh.read())
           print(out, os.path.getsize(out))
           PY
+      - name: 같은 이름의 기존 파일 지우기(다시 만들 때)
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset "$REL_TAG" "XenoAtlas-Korean_${REL_TAG}.zip" -y --repo "$GITHUB_REPOSITORY" || true
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.REL_TAG != ''
         with:
+          tag_name: ${{ env.REL_TAG }}
           files: XenoAtlas-Korean_*.zip
