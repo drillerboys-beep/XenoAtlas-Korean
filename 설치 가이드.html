@@ -55,7 +55,7 @@ li{margin:3px 0}
 <tr>
 <td>③ 이 한국어 패치</td>
 <td>이 페이지 오른쪽 <strong>Releases</strong></td>
-<td><code>XenoAtlas-Korean_v1.0.0.zip</code></td>
+<td><code>XenoAtlas-Korean_v1.0.1.zip</code></td>
 </tr>
 </tbody>
 </table>
@@ -131,7 +131,7 @@ Xenogears KOR (Disc 2).cue   ← Xenogears.zip 안에 있음
 </ol>
 <h2 class="step">STEP 4. 한국어 패치 설치</h2>
 <ol>
-<li><code>XenoAtlas-Korean_v1.0.0.zip</code> 을 <strong>우클릭 → 속성</strong> → 아래쪽 <strong>「차단 해제」 체크</strong> → 확인
+<li><code>XenoAtlas-Korean_v1.0.1.zip</code> 을 <strong>우클릭 → 속성</strong> → 아래쪽 <strong>「차단 해제」 체크</strong> → 확인
 (「차단 해제」가 안 보이면 그냥 넘어가세요.)</li>
 <li>압축을 풀고, 나온 <strong><code>XenoAtlas-Korean</code> 폴더를 XenoAtlas 폴더 안에</strong> 넣습니다.</li>
 <li><code>XenoAtlas-Korean</code> 폴더의 <strong><code>한국어 패치 설치.exe</code></strong> 를 더블클릭합니다.
@@ -164,6 +164,8 @@ KOR      ... → 한글패치 1.4 적용 CD2
 <li>이름 칸에 <strong><code>한국어</code></strong> 를 적습니다.</li>
 <li>목록에서 <strong>한국어</strong> 를 고르고 <strong>이 언어 쓰기</strong> 를 누릅니다.</li>
 <li>「언어, 동영상, 음성」 화면에서 <strong>동영상 음성: 일본어</strong> 를 권장합니다(한글패치가 일본판 기준 번역).</li>
+<li>게임을 <strong>한 번 껐다가</strong> <code>제노기어스 아틀라스 한국어판.bat</code> 으로 다시 켭니다.
+가져오기 때 게임이 만든 대사 글꼴(도트 글자를 그대로 키운 것)을 깔끔한 HD 한글(세방고딕)로 바꿉니다. 처음 한 번만 몇 초 걸립니다.</li>
 </ol>
 <p><strong>끝! 다음부터는 <code>제노기어스 아틀라스 한국어판.bat</code> 만 실행하면 됩니다.</strong></p>
 <hr />
@@ -224,6 +226,9 @@ KOR      ... → 한글패치 1.4 적용 CD2
 </code></pre>
 </li>
 <li>STEP 5를 스팀덱에서 한 번 더 합니다(Proton은 저장 위치가 따로라서).</li>
+<li>가져오기를 마친 뒤 게임을 끄고, 데스크톱 모드 Konsole에서 아래를 한 번 실행합니다(대사 글꼴을 HD 한글로 바꿈).<pre><code>XenoAtlas-Korean/xenoatlas-ko-patch-linux --font-only
+</code></pre>
+</li>
 </ol>
 <p><strong>리눅스 전용판 (XenoAtlas 첫 버전, 시험 단계)</strong></p>
 <ol>
@@ -231,7 +236,7 @@ KOR      ... → 한글패치 1.4 적용 CD2
 <li>이 패치 폴더를 리눅스판 XenoAtlas 폴더 안에 넣고 Konsole에서:<pre><code>chmod +x XenoAtlas-Korean/xenoatlas-ko-patch-linux &amp;&amp; XenoAtlas-Korean/xenoatlas-ko-patch-linux
 </code></pre>
 </li>
-<li>실행: <code>XenoAtlas_Korean.sh</code> (비 Steam 게임으로 추가, Proton 끔)</li>
+<li>실행: <code>XenoAtlas_Korean.sh</code> (비 Steam 게임으로 추가, Proton 끔). 대사 글꼴은 이 실행기가 알아서 바꿉니다.</li>
 </ol>
 <hr />
 <h2>문제 신고</h2>
@@ -263,6 +268,9 @@ KOR      ... → 한글패치 1.4 적용 CD2
 <li>동영상 자막은 한글패치 <strong>1.4</strong> 기준이고, 엔딩 노래 부분은 넣지 않았습니다.</li>
 <li>오프닝의 「너희도 신처럼 되리라」는 한글패치 원본 자막처럼 빨간색으로 표시하되, 괄호 없이 띄웁니다.</li>
 <li>한국어판은 충돌 보고서를 XenoAtlas 팀 서버로 보내지 않습니다. 보고서는 <code>Ctrl+F2</code> 폴더에 남습니다.</li>
+<li>대사 글꼴: 한글은 세방고딕으로 다시 그리고, 숫자·영문·부호는 XenoAtlas 팀이 그린 일본어판 HD 글꼴을 씁니다. 게임이 만든 원래 글꼴은 같은 폴더에 <code>dialogue_font_hd.page.원본</code> 으로 보관합니다.</li>
+<li>퀘스트 목표 문장은 XenoAtlas가 새로 넣은 글이라 이 패치에서 번역했습니다. 이름·지명은 한글패치 표기를 따릅니다.</li>
+<li>엑스박스 패드의 보기·메뉴 버튼 아이콘(원래 「VW」「MN」 글자)을 실제 버튼 모양(겹친 네모, 가로줄 셋)으로 바꿔 그립니다.</li>
 </ul>
 <hr />
 <h2>감사의 말</h2>
@@ -306,7 +314,7 @@ and will be taken down at once if you ask.</p>
 </ul>
 </li>
 <li><strong>글꼴</strong>: 세방고딕 2.0 © 세방그룹 — <a target="_blank" href="https://www.sebanggroup.com/client/ko/company/font">공식 페이지</a> (2026-12-16 게시 라이선스 기준, 폰트 파일 미포함)</li>
-<li><strong>XenoAtlas 메뉴 한국어 번역·동영상 자막 이식·설치 프로그램</strong>: 이 저장소</li>
+<li><strong>XenoAtlas 메뉴·퀘스트 목표 한국어 번역, 동영상 자막 이식, 대사 HD 글꼴, 설치 프로그램</strong>: 이 저장소</li>
 </ul>
 <h2>권리 안내</h2>
 <ul>

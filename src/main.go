@@ -28,7 +28,7 @@ import (
 	"golang.org/x/image/font/sfnt"
 )
 
-const patchVersion = "1.0.0"
+const patchVersion = "1.0.1"
 const markName = "한국어패치_설치정보.json"
 const fontURL = "https://www.sebanggroup.com/download/SEBANG_GOTHIC_2.0_Regular.zip"
 const fontPage = "https://www.sebanggroup.com/client/ko/company/font"
@@ -113,6 +113,15 @@ func ask(prompt string) string {
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+func isASCII(s string) bool {
+	for _, r := range s {
+		if r > 126 || r < 32 {
+			return false
+		}
+	}
+	return true
+}
 
 // ---------------------------------------------------------------- 폴더·빌드·글꼴
 
@@ -368,7 +377,7 @@ func install(game, self string) {
 	must(err)
 	hangul := []rune(ui.Hangul)
 
-	fmt.Println("[1/4] 메뉴 한국어 번역 적용...")
+	fmt.Println("[1/5] 메뉴 한국어 번역 적용...")
 	repl := map[string][]byte{}
 	var order []string
 	names := make([]string, 0, len(ui.Scripts))
@@ -398,7 +407,7 @@ func install(game, self string) {
 	must(writePck(pck, filepath.Join(game, "XenoAtlas_ko.pck"), repl, order))
 	fmt.Printf("      %d개 수정 → XenoAtlas_ko.pck  ✔\n", len(order))
 
-	fmt.Println("[2/4] 메뉴 글꼴(한글 2350자) 만들기... 잠시 기다려 주세요")
+	fmt.Println("[2/5] 메뉴 글꼴(한글 2350자) 만들기... 잠시 기다려 주세요")
 	jp := ui.JPPage
 	var tex string
 	for _, k := range pck.order {
@@ -428,9 +437,10 @@ func install(game, self string) {
 		putCell(page, cells, k, ui.OrderLen+k, cols, cw, chh)
 	}
 	savePNG(filepath.Join(game, filepath.FromSlash(jp.Out)), page)
+	caps := installPadCaps(game, pck) // 패드 보기·메뉴 버튼 아이콘을 실제 모양으로
 	fmt.Println("      ✔")
 
-	fmt.Println("[3/4] 동영상 한국어 자막 넣기...")
+	fmt.Println("[3/5] 동영상 한국어 자막 넣기...")
 	rs := sub.Render
 	byCell := map[int]string{}
 	maxCell := 0
@@ -471,21 +481,42 @@ func install(game, self string) {
 	must(os.WriteFile(jpj, subJSON, 0o644))
 	fmt.Println("      ✔")
 
-	fmt.Println("[4/4] 실행 파일 만들기...")
+	fmt.Println("[4/5] 대사 글꼴(HD 한글) 바꾸기...")
+	if done, found := applyDialogueFont(game, otf, orig, false); found == 0 {
+		fmt.Println("      게임에서 아직 한글패치를 가져오지 않아 건너뜁니다.")
+		fmt.Println("      가져온 뒤(가이드 5단계)에는 실행할 때 자동으로 바뀝니다.")
+	} else {
+		fmt.Printf("      %d곳 바꿈  ✔\n", done)
+	}
+
+	fmt.Println("[5/5] 실행 파일 만들기...")
 	files := []string{"XenoAtlas_ko.pck", jp.Out, "godot/data/display/" + rs.Page, "movie_subtitles/jp.json"}
+	files = append(files, caps...)
 	launcher := launcherWin
+	rel, rerr := filepath.Rel(game, self)
+	hook := rerr == nil && rel != "." && !strings.HasPrefix(rel, "..") && isASCII(rel)
 	if mode == "windows" {
 		linkOrCopy(filepath.Join(game, "XenoAtlas.exe"), filepath.Join(game, "XenoAtlas_ko.exe"))
-		must(os.WriteFile(filepath.Join(game, launcherWin),
-			[]byte("@echo off\r\ncd /d \"%~dp0\"\r\nset \"ATLAS_CRASH_SEND=0\"\r\nstart \"\" \"%~dp0XenoAtlas_ko.exe\"\r\n"), 0o644))
+		bat := "@echo off\r\ncd /d \"%~dp0\"\r\nset \"ATLAS_CRASH_SEND=0\"\r\n"
+		if hook {
+			// 한글패치를 가져온 뒤 게임이 만든 대사 글꼴을 HD 한글로 바꾼다(이미 바뀌었으면 바로 끝남)
+			bat += "for %%f in (\"%~dp0" + strings.ReplaceAll(rel, "/", "\\") + "\\*.exe\") do \"%%f\" --font-only --quiet --no-pause \"%~dp0.\"\r\n"
+		}
+		bat += "start \"\" \"%~dp0XenoAtlas_ko.exe\"\r\n"
+		must(os.WriteFile(filepath.Join(game, launcherWin), []byte(bat), 0o644))
 		files = append(files, "XenoAtlas_ko.exe", launcherWin)
 	} else {
 		launcher = launcherLinux
 		exe := filepath.Join(game, "XenoAtlas_ko.x86_64")
 		linkOrCopy(filepath.Join(game, "XenoAtlas.x86_64"), exe)
 		os.Chmod(exe, 0o755)
-		must(os.WriteFile(filepath.Join(game, launcherLinux), []byte("#!/bin/bash\n# 제노기어스 아틀라스 한국어판 실행\n"+
-			"DIR=\"$(cd \"$(dirname \"$(readlink -f \"$0\")\")\" && pwd)\"\nexport ATLAS_CRASH_SEND=0\nexec \"$DIR/XenoAtlas_ko.x86_64\" \"$@\"\n"), 0o755))
+		sh := "#!/bin/bash\n# 제노기어스 아틀라스 한국어판 실행\n" +
+			"DIR=\"$(cd \"$(dirname \"$(readlink -f \"$0\")\")\" && pwd)\"\nexport ATLAS_CRASH_SEND=0\n"
+		if hook {
+			sh += "P=\"$DIR/" + filepath.ToSlash(rel) + "/xenoatlas-ko-patch-linux\"\n[ -x \"$P\" ] && \"$P\" --font-only --quiet --no-pause \"$DIR\" >/dev/null 2>&1\n"
+		}
+		sh += "exec \"$DIR/XenoAtlas_ko.x86_64\" \"$@\"\n"
+		must(os.WriteFile(filepath.Join(game, launcherLinux), []byte(sh), 0o755))
 		files = append(files, "XenoAtlas_ko.x86_64", launcherLinux)
 	}
 	mk, _ := json.MarshalIndent(map[string]any{"patch": "XenoAtlas 한국어 패치", "version": patchVersion, "build": ui.Build, "files": files}, "", " ")
@@ -506,6 +537,9 @@ func install(game, self string) {
 		fmt.Println(" 이제 XenoAtlas 폴더의 " + launcherLinux + " 로 실행하세요.")
 	}
 	fmt.Println(" 첫 실행 때 게임 안에서 KOR 폴더를 「언어 패치 가져오기」로 가져옵니다(가이드 5단계).")
+	if !hook {
+		fmt.Println(" 가져온 뒤에는 게임을 끄고 이 설치 프로그램을 한 번 더 실행하세요(대사 글꼴을 HD 한글로 바꿈).")
+	}
 	_ = launcher
 }
 
@@ -526,6 +560,7 @@ func uninstall(game string) {
 			fmt.Println("  지움: " + rel)
 		}
 	}
+	restoreDialogueFont(game)
 	ms := filepath.Join(game, "movie_subtitles", "jp.json")
 	if exists(ms + ".원본") {
 		os.Rename(ms+".원본", ms)
@@ -557,21 +592,44 @@ func run() (code int) {
 			code = 1
 		}
 	}()
-	fmt.Println("==================================================")
-	fmt.Println(" 제노기어스 아틀라스 한국어 패치 " + patchVersion)
-	fmt.Println("==================================================")
 	exe, _ := os.Executable()
 	self := filepath.Dir(exe)
 	args := os.Args[1:]
-	uninstallFlag := false
+	uninstallFlag, fontOnly, quiet := false, false, false
 	for _, a := range args {
-		if a == "--uninstall" {
+		switch a {
+		case "--uninstall":
 			uninstallFlag = true
-		}
-		if a == "--yes" {
+		case "--yes":
 			autoYes = true
+		case "--font-only":
+			fontOnly = true
+		case "--quiet":
+			quiet = true
 		}
 	}
+	if fontOnly {
+		// 실행기에서 부름: 가져온 한글패치의 대사 글꼴만 HD 한글로 (조용히, 실패해도 게임은 그대로 켜짐)
+		game := findGame(args, self)
+		if game == "" {
+			return 0
+		}
+		otf, _ := findFont(self)
+		if otf == nil {
+			if !quiet {
+				fmt.Println("세방고딕 글꼴을 찾지 못해 대사 글꼴을 바꾸지 않았습니다.")
+			}
+			return 0
+		}
+		done, found := applyDialogueFont(game, otf, nil, quiet)
+		if !quiet {
+			fmt.Printf("대사 글꼴: 가져온 한글패치 %d곳 중 %d곳 바꿈\n", found, done)
+		}
+		return 0
+	}
+	fmt.Println("==================================================")
+	fmt.Println(" 제노기어스 아틀라스 한국어 패치 " + patchVersion)
+	fmt.Println("==================================================")
 	game := findGame(args, self)
 	if game == "" {
 		fail("XenoAtlas 폴더를 찾지 못했습니다.\n  이 패치 폴더(XenoAtlas-Korean)를 XenoAtlas.exe 가 있는 폴더 안에 넣고 다시 실행하세요.\n  (압축 파일 안에서 바로 실행하면 안 됩니다. 먼저 압축을 푸세요.)")
