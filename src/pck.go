@@ -1,0 +1,289 @@
+package main
+
+// Godot 4 PCK(GDPC v2) 읽기·쓰기와 GDScript 바이너리(.gdc) 상수 교체
+
+import (
+	"bytes"
+	"crypto/md5"
+	"crypto/sha1"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/klauspost/compress/zstd"
+)
+
+type pckEntry struct {
+	pos  int64 // 목록 안에서 (위치, 크기, md5) 가 시작하는 곳
+	off  uint64
+	size uint64
+	md5  [16]byte
+}
+
+type pckFile struct {
+	path     string
+	fileBase uint64
+	entries  map[string]pckEntry
+	order    []string
+}
+
+func openPck(path string) (*pckFile, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	head := make([]byte, 32)
+	if _, err := io.ReadFull(f, head); err != nil {
+		return nil, err
+	}
+	if string(head[:4]) != "GDPC" || binary.LittleEndian.Uint32(head[4:]) != 2 || binary.LittleEndian.Uint32(head[20:]) != 0 {
+		return nil, fmt.Errorf("XenoAtlas.pck 형식이 예상과 다릅니다(GDPC v2 아님)")
+	}
+	p := &pckFile{path: path, fileBase: binary.LittleEndian.Uint64(head[24:]), entries: map[string]pckEntry{}}
+	if _, err := f.Seek(64, io.SeekCurrent); err != nil {
+		return nil, err
+	}
+	var n uint32
+	if err := binary.Read(f, binary.LittleEndian, &n); err != nil {
+		return nil, err
+	}
+	pos := int64(32 + 64 + 4)
+	for i := uint32(0); i < n; i++ {
+		var ln uint32
+		if err := binary.Read(f, binary.LittleEndian, &ln); err != nil {
+			return nil, err
+		}
+		name := make([]byte, ln)
+		if _, err := io.ReadFull(f, name); err != nil {
+			return nil, err
+		}
+		pos += 4 + int64(ln)
+		rest := make([]byte, 16+16+4)
+		if _, err := io.ReadFull(f, rest); err != nil {
+			return nil, err
+		}
+		e := pckEntry{pos: pos, off: binary.LittleEndian.Uint64(rest[0:]), size: binary.LittleEndian.Uint64(rest[8:])}
+		copy(e.md5[:], rest[16:32])
+		pos += int64(len(rest))
+		key := strings.TrimRight(string(name), "\x00")
+		p.entries[key] = e
+		p.order = append(p.order, key)
+	}
+	return p, nil
+}
+
+func (p *pckFile) read(name string) ([]byte, error) {
+	e, ok := p.entries[name]
+	if !ok {
+		return nil, fmt.Errorf("XenoAtlas.pck 안에 %s 가 없습니다. 버전이 다릅니다", name)
+	}
+	f, err := os.Open(p.path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data := make([]byte, e.size)
+	if _, err := f.ReadAt(data, int64(p.fileBase+e.off)); err != nil {
+		return nil, err
+	}
+	if md5.Sum(data) != e.md5 {
+		return nil, fmt.Errorf("XenoAtlas.pck 안 파일이 손상되었습니다(MD5 불일치): %s", name)
+	}
+	return data, nil
+}
+
+// 원본 pck를 복사하고 바뀐 파일만 끝에 덧붙인 뒤 목록(위치·크기·MD5)을 고친다
+func writePck(src *pckFile, dst string, repl map[string][]byte, order []string) error {
+	tmp := dst + ".tmp"
+	in, err := os.Open(src.path)
+	if err != nil {
+		return err
+	}
+	out, err := os.Create(tmp)
+	if err != nil {
+		in.Close()
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		in.Close()
+		out.Close()
+		return err
+	}
+	in.Close()
+	end, _ := out.Seek(0, io.SeekEnd)
+	for _, name := range order {
+		data := repl[name]
+		pad := (32 - end%32) % 32
+		if _, err := out.Write(make([]byte, pad)); err != nil {
+			out.Close()
+			return err
+		}
+		end += pad
+		at := end
+		if _, err := out.Write(data); err != nil {
+			out.Close()
+			return err
+		}
+		end += int64(len(data))
+		rec := make([]byte, 32)
+		binary.LittleEndian.PutUint64(rec[0:], uint64(at)-src.fileBase)
+		binary.LittleEndian.PutUint64(rec[8:], uint64(len(data)))
+		sum := md5.Sum(data)
+		copy(rec[16:], sum[:])
+		if _, err := out.WriteAt(rec, src.entries[name].pos); err != nil {
+			out.Close()
+			return err
+		}
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	os.Remove(dst)
+	if err := os.Rename(tmp, dst); err != nil {
+		return err
+	}
+	chk, err := openPck(dst)
+	if err != nil {
+		return err
+	}
+	for _, name := range order {
+		got, err := chk.read(name)
+		if err != nil || !bytes.Equal(got, repl[name]) {
+			return fmt.Errorf("한국어 pck 검증 실패: %s", name)
+		}
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- .gdc
+
+var zdec, _ = zstd.NewReader(nil)
+var zenc, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedBestCompression))
+
+type uiEdit struct {
+	I      int     `json:"i"`
+	Sha    string  `json:"sha"`
+	Set    *string `json:"set"`
+	Append string  `json:"append"`
+}
+
+func sha16(s string) string {
+	h := sha1.Sum([]byte(s))
+	return hex.EncodeToString(h[:])[:16]
+}
+
+// 상수 하나를 읽고 (문자열이면 값, 다음 위치) 를 돌려준다
+func gdcVariant(b []byte, o int) (string, bool, int, error) {
+	if o+4 > len(b) {
+		return "", false, 0, fmt.Errorf("스크립트가 짧습니다")
+	}
+	t := binary.LittleEndian.Uint32(b[o:])
+	o += 4
+	ty, flag := t&0xff, t>>16
+	switch ty {
+	case 0:
+		return "", false, o, nil
+	case 1:
+		return "", false, o + 4, nil
+	case 2, 3:
+		if flag&1 != 0 {
+			return "", false, o + 8, nil
+		}
+		return "", false, o + 4, nil
+	case 4, 21, 22:
+		n := int(binary.LittleEndian.Uint32(b[o:]))
+		o += 4
+		s := string(b[o : o+n])
+		o += n + (4-n%4)%4
+		return s, ty == 4, o, nil
+	case 5, 6:
+		return "", false, o + 8, nil
+	case 9:
+		return "", false, o + 12, nil
+	case 20:
+		return "", false, o + 16, nil
+	}
+	return "", false, 0, fmt.Errorf("스크립트 상수 형식(%d)을 읽을 수 없습니다", ty)
+}
+
+func encStr(s string) []byte {
+	b := []byte(s)
+	out := make([]byte, 8, 8+len(b)+4)
+	binary.LittleEndian.PutUint32(out[0:], 4)
+	binary.LittleEndian.PutUint32(out[4:], uint32(len(b)))
+	out = append(out, b...)
+	out = append(out, make([]byte, (4-len(b)%4)%4)...)
+	return out
+}
+
+func gdcPatch(raw []byte, edits []uiEdit, hangul, name string) ([]byte, error) {
+	if len(raw) < 12 || string(raw[:4]) != "GDSC" {
+		return nil, fmt.Errorf("스크립트 형식이 예상과 다릅니다: %s", name)
+	}
+	ver := binary.LittleEndian.Uint32(raw[4:])
+	dsize := binary.LittleEndian.Uint32(raw[8:])
+	body := raw[12:]
+	if dsize != 0 {
+		var err error
+		body, err = zdec.DecodeAll(raw[12:], make([]byte, 0, dsize))
+		if err != nil || len(body) != int(dsize) {
+			return nil, fmt.Errorf("스크립트 압축을 풀지 못했습니다: %s", name)
+		}
+	}
+	ic := int(binary.LittleEndian.Uint32(body[0:]))
+	cc := int(binary.LittleEndian.Uint32(body[4:]))
+	o := 20
+	for i := 0; i < ic; i++ {
+		n := int(binary.LittleEndian.Uint32(body[o:]))
+		o += 4 + 4*n
+	}
+	want := map[int]uiEdit{}
+	for _, e := range edits {
+		if e.I >= cc {
+			return nil, fmt.Errorf("스크립트 상수 개수가 예상과 다릅니다: %s", name)
+		}
+		want[e.I] = e
+	}
+	var nb bytes.Buffer
+	nb.Write(body[:o])
+	for i := 0; i < cc; i++ {
+		s := o
+		v, isStr, no, err := gdcVariant(body, o)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", name, err)
+		}
+		o = no
+		e, ok := want[i]
+		if !ok {
+			nb.Write(body[s:o])
+			continue
+		}
+		if !isStr || sha16(v) != e.Sha {
+			return nil, fmt.Errorf("XenoAtlas 스크립트가 예상과 다릅니다: %s 상수 %d\n  XenoAtlas 버전이 다르거나 이미 다른 수정이 들어간 파일입니다", name, i)
+		}
+		switch {
+		case e.Set != nil:
+			nb.Write(encStr(*e.Set))
+		case e.Append == "hangul_ksx1001":
+			nb.Write(encStr(v + hangul))
+		default:
+			return nil, fmt.Errorf("알 수 없는 번역 항목: %s 상수 %d", name, i)
+		}
+	}
+	nb.Write(body[o:])
+	nbody := nb.Bytes()
+	out := make([]byte, 12)
+	copy(out, "GDSC")
+	binary.LittleEndian.PutUint32(out[4:], ver)
+	if dsize != 0 {
+		binary.LittleEndian.PutUint32(out[8:], uint32(len(nbody)))
+		out = append(out, zenc.EncodeAll(nbody, nil)...)
+	} else {
+		out = append(out, nbody...)
+	}
+	return out, nil
+}

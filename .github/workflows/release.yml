@@ -1,0 +1,50 @@
+name: release
+# 태그(v1.0.0 등)를 올리면 GitHub가 소스에서 직접 설치 프로그램을 빌드해 Releases에 올립니다.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
+      - name: 빌드
+        working-directory: src
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p ../dist/XenoAtlas-Korean/font
+          GOOS=windows GOARCH=amd64 go build -trimpath -o "../dist/XenoAtlas-Korean/한국어 패치 설치.exe" .
+          GOOS=linux GOARCH=amd64 go build -trimpath -o ../dist/XenoAtlas-Korean/xenoatlas-ko-patch-linux .
+      - name: 묶기
+        run: |
+          cp "설치 가이드.html" LICENSE dist/XenoAtlas-Korean/
+          cp font/*.txt dist/XenoAtlas-Korean/font/
+          # 한글 파일 이름이 윈도우 탐색기에서 깨지지 않도록 UTF-8 표시를 넣어 묶습니다
+          python3 - <<'PY'
+          import os, zipfile
+          out = "XenoAtlas-Korean_%s.zip" % os.environ["GITHUB_REF_NAME"]
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              for base, _, files in os.walk("dist/XenoAtlas-Korean"):
+                  for f in sorted(files):
+                      p = os.path.join(base, f)
+                      arc = os.path.relpath(p, "dist")
+                      zi = zipfile.ZipInfo.from_file(p, arc)
+                      zi.compress_type = zipfile.ZIP_DEFLATED
+                      mode = 0o755 if f == "xenoatlas-ko-patch-linux" else 0o644
+                      zi.external_attr = (0o100000 | mode) << 16
+                      with open(p, "rb") as fh:
+                          z.writestr(zi, fh.read())
+          print(out, os.path.getsize(out))
+          PY
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: XenoAtlas-Korean_*.zip

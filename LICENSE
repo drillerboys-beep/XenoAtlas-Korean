@@ -1,0 +1,32 @@
+MIT License (패치 프로그램 한정)
+
+Copyright (c) 2026 XenoAtlas-Korean contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------
+적용 범위
+
+- 위 MIT 라이선스는 src/ 의 프로그램 코드(*.go)와 그로 빌드한 설치 프로그램에만 적용됩니다.
+- src/data/subtitles_ko.json 의 자막 문구는 제노기어스 한글패치 제작진(기그그그 님 외)의
+  번역이며, 그 권리는 원저작자에게 있습니다.
+- src/data/ui_ko.json 은 XenoAtlas 메뉴 문구의 한국어 번역입니다. XenoAtlas 원문은
+  담지 않았으며, XenoAtlas 와 제노기어스의 권리는 각 권리자에게 있습니다.
+- 제노기어스(Xenogears) © 1998 SQUARE (현 SQUARE ENIX). 비공식·비영리 팬 작업입니다.
+- 세방고딕 2.0 © 세방그룹. 폰트 파일은 포함하지 않습니다.

@@ -1,0 +1,6 @@
+dist/
+*.exe
+src/xenoatlas-ko-patch-linux
+font/*.ttf
+font/*.otf
+font/*.zip

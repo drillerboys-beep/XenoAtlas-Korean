@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>제노기어스 아틀라스 한국어 패치 - 설치 가이드</title>
+<style>
+body{font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;max-width:860px;margin:0 auto;padding:28px 20px 60px;line-height:1.7;color:#1d1d1f;background:#fafafa}
+h1{font-size:26px;border-bottom:3px solid #3b2a8a;padding-bottom:8px}
+h2{font-size:21px;margin-top:34px}
+h2.step{background:#3b2a8a;color:#fff;padding:10px 16px;border-radius:10px}
+h3{font-size:18px}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:15px}
+th,td{border:1px solid #d0d0d7;padding:7px 10px;vertical-align:top}
+th{background:#ecebf7}
+code{background:#ecebf7;padding:1px 5px;border-radius:4px;font-family:Consolas,"D2Coding",monospace}
+pre{background:#22212c;color:#f4f4f8;padding:12px 14px;border-radius:8px;overflow-x:auto}
+pre code{background:none;color:inherit;padding:0}
+blockquote{margin:12px 0;padding:8px 16px;background:#fff7e0;border-left:4px solid #e0a800;border-radius:6px}
+a{color:#3b2a8a}
+hr{border:none;border-top:1px solid #ddd;margin:30px 0}
+li{margin:3px 0}
+</style></head><body>
+<h1>제노기어스 아틀라스(XenoAtlas) 한국어 패치</h1>
+<p>팬 PC 포트 <strong>XenoAtlas</strong>를 한국어로 즐기기 위한 비공식·비영리 패치입니다.</p>
+<ul>
+<li><strong>메뉴·실행 화면</strong>: 한국어(세방고딕, 원작 글꼴 색 재현)</li>
+<li><strong>동영상</strong>: 제노기어스 한글패치의 한국어 자막</li>
+<li><strong>게임 대사</strong>: 제노기어스 한글패치(기그그그 님 외)</li>
+</ul>
+<blockquote>
+<p>이 저장소에는 제노기어스 게임 파일, 한글패치 파일, XenoAtlas 파일, 폰트 파일이 <strong>하나도 들어 있지 않습니다.</strong>
+설치 프로그램이 내 PC에 있는 XenoAtlas 파일을 읽어 한국어판 파일을 그 자리에서 만듭니다.
+파이썬 같은 다른 프로그램은 설치하지 않아도 됩니다.</p>
+</blockquote>
+<hr />
+<h1>설치 가이드 (윈도우)</h1>
+<p>순서대로 따라 하기만 하면 됩니다. 처음 한 번만 하면 됩니다.</p>
+<h2>준비물 — 받을 것 3개</h2>
+<table>
+<thead>
+<tr>
+<th>무엇</th>
+<th>받는 곳</th>
+<th>받으면 생기는 파일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 한글패치 1.4</td>
+<td><a target="_blank" href="https://blog.naver.com/hyunjun0803jun/224086745609">기그그그 님 블로그 게시물</a> (꼭 이 게시물에서)</td>
+<td><code>Xenogears.zip</code></td>
+</tr>
+<tr>
+<td>② XenoAtlas V1.0</td>
+<td><a target="_blank" href="https://mega.nz/file/erQRTbRT#t2gWpOcG-VmntXG4Np5jEToQPaUZy3zn0S0IgOZ8CXY">MEGA 다운로드</a> · 링크가 안 되면 <a target="_blank" href="https://discord.com/invite/9vGrmzvsMt">XenoAtlas Discord</a> 공지</td>
+<td><code>XenoAtlas_V1.0.zip</code></td>
+</tr>
+<tr>
+<td>③ 이 한국어 패치</td>
+<td>이 페이지 오른쪽 <strong>Releases</strong></td>
+<td><code>XenoAtlas-Korean_v1.0.0.zip</code></td>
+</tr>
+</tbody>
+</table>
+<p>그리고 <strong>내가 가진 제노기어스 북미판 디스크 2장</strong>이 필요합니다.
+(세방고딕 글꼴은 설치 프로그램이 알아서 받습니다.)</p>
+<hr />
+<h2 class="step">STEP 1. 북미판 디스크를 파일로 만들기</h2>
+<blockquote>
+<p>이미 <code>bin</code>·<code>cue</code> 파일이 있으면 건너뛰세요.</p>
+</blockquote>
+<ol>
+<li>ImgBurn 같은 프로그램으로 디스크 2장을 <strong>bin/cue</strong> 파일로 만듭니다.</li>
+<li>결과: <code>bin</code> 2개 + <code>cue</code> 2개</li>
+</ol>
+<h2 class="step">STEP 2. 한글패치 적용하기</h2>
+<ol>
+<li>
+<p><code>Xenogears.zip</code> 압축을 풉니다.</p>
+</li>
+<li>
+<p>안에 있는 <code>xdeltaUI</code> 폴더의 <strong><code>xdeltaUI.exe</code></strong> 를 실행합니다.</p>
+</li>
+<li>
+<p>아래처럼 칸 3개를 채우고 <strong>Patch</strong> 를 누릅니다. 몇 분 걸립니다(「응답 없음」이 떠도 기다리세요).</p>
+<table>
+<thead>
+<tr>
+<th>칸</th>
+<th>CD1 할 때</th>
+<th>CD2 할 때</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Patch</td>
+<td><code>USA-KOR-CD1.xdelta</code></td>
+<td><code>USA-KOR-CD2.xdelta</code></td>
+</tr>
+<tr>
+<td>Source File</td>
+<td>북미판 CD1 <code>bin</code></td>
+<td>북미판 CD2 <code>bin</code></td>
+</tr>
+<tr>
+<td>Output File</td>
+<td><code>Xenogears KOR (Disc 1).bin</code></td>
+<td><code>Xenogears KOR (Disc 2).bin</code></td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p>새 폴더를 만들고 이름을 <strong><code>KOR</code></strong> 로 바꿉니다.</p>
+</li>
+<li>
+<p><code>KOR</code> 폴더에 아래 4개를 넣습니다.</p>
+<pre><code>Xenogears KOR (Disc 1).bin   ← 방금 만든 파일
+Xenogears KOR (Disc 2).bin   ← 방금 만든 파일
+Xenogears KOR (Disc 1).cue   ← Xenogears.zip 안에 있음
+Xenogears KOR (Disc 2).cue   ← Xenogears.zip 안에 있음
+</code></pre>
+</li>
+<li>
+<p>북미판 <strong>원본</strong> <code>bin</code>·<code>cue</code> 는 지우지 마세요. 다음 단계에서 씁니다.</p>
+</li>
+</ol>
+<h2 class="step">STEP 3. XenoAtlas 풀기</h2>
+<ol>
+<li><code>XenoAtlas_V1.0.zip</code> 압축을 풉니다. 위치는 아무 데나 괜찮습니다(예: <code>D:\Games\XenoAtlas</code>).
+<strong><code>Program Files</code> 와 바탕화면은 피하세요.</strong></li>
+<li>북미판 <strong>원본</strong> <code>bin</code> 2개 + <code>cue</code> 2개를 XenoAtlas 폴더 안 <strong><code>Discs</code></strong> 폴더에 넣습니다.</li>
+<li>STEP 2에서 만든 <strong><code>KOR</code> 폴더를 통째로</strong> XenoAtlas 폴더 안에 넣습니다.</li>
+</ol>
+<h2 class="step">STEP 4. 한국어 패치 설치</h2>
+<ol>
+<li><code>XenoAtlas-Korean_v1.0.0.zip</code> 을 <strong>우클릭 → 속성</strong> → 아래쪽 <strong>「차단 해제」 체크</strong> → 확인
+(「차단 해제」가 안 보이면 그냥 넘어가세요.)</li>
+<li>압축을 풀고, 나온 <strong><code>XenoAtlas-Korean</code> 폴더를 XenoAtlas 폴더 안에</strong> 넣습니다.</li>
+<li><code>XenoAtlas-Korean</code> 폴더의 <strong><code>한국어 패치 설치.exe</code></strong> 를 더블클릭합니다.
+<ul>
+<li>파란 창 「Windows의 PC 보호」가 뜨면: <strong>추가 정보 → 실행</strong></li>
+</ul>
+</li>
+<li>「받을까요?」가 나오면 <strong>엔터</strong>(세방고딕을 공식 사이트에서 받습니다).</li>
+<li><strong>「설치가 끝났습니다」</strong> 가 나오면 성공입니다. 아래 디스크 확인 결과가 이렇게 나오면 완벽합니다.<pre><code>Discs    ... → 북미판 원본 CD1
+Discs    ... → 북미판 원본 CD2
+KOR      ... → 한글패치 1.4 적용 CD1
+KOR      ... → 한글패치 1.4 적용 CD2
+</code></pre>
+</li>
+<li>엔터를 누르면 창이 닫힙니다.</li>
+</ol>
+<p>설치가 끝난 XenoAtlas 폴더는 이렇게 생겼습니다.</p>
+<pre><code>XenoAtlas\
+├─ Discs\  ← 북미판 원본 bin 2개 + cue 2개
+├─ KOR\  ← 한글패치 bin 2개 + cue 2개
+├─ XenoAtlas-Korean\  ← 이 패치 (안에 「한국어 패치 설치.exe」)
+├─ XenoAtlas.exe
+└─ 제노기어스 아틀라스 한국어판.bat  ← 설치하면 생김. 앞으로 이걸로 실행
+</code></pre>
+<h2 class="step">STEP 5. 첫 실행 — 게임 안에서 한글패치 넣기 (처음 한 번)</h2>
+<ol>
+<li>XenoAtlas 폴더의 <strong><code>제노기어스 아틀라스 한국어판.bat</code></strong> 을 더블클릭합니다.</li>
+<li>디스크를 읽는 동안 기다립니다(1~3분).</li>
+<li>「게임 텍스트 언어」 화면에서 <strong>언어 패치 가져오기...</strong> → <strong>파일이나 폴더 고르기...</strong> → XenoAtlas 폴더 안 <strong><code>KOR</code></strong> 폴더를 고릅니다.</li>
+<li>이름 칸에 <strong><code>한국어</code></strong> 를 적습니다.</li>
+<li>목록에서 <strong>한국어</strong> 를 고르고 <strong>이 언어 쓰기</strong> 를 누릅니다.</li>
+<li>「언어, 동영상, 음성」 화면에서 <strong>동영상 음성: 일본어</strong> 를 권장합니다(한글패치가 일본판 기준 번역).</li>
+</ol>
+<p><strong>끝! 다음부터는 <code>제노기어스 아틀라스 한국어판.bat</code> 만 실행하면 됩니다.</strong></p>
+<hr />
+<h2>막힐 때</h2>
+<table>
+<thead>
+<tr>
+<th>이런 게 보이면</th>
+<th>이렇게 하세요</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>파란 창 「Windows의 PC 보호」</td>
+<td><strong>추가 정보 → 실행</strong>. STEP 4-1의 「차단 해제」를 하면 안 뜹니다.</td>
+</tr>
+<tr>
+<td>백신이 <code>한국어 패치 설치.exe</code> 를 막음</td>
+<td>서명 없는 개인 제작 프로그램이라 생기는 오진입니다. 이 저장소의 소스(<code>src</code>)로 GitHub가 직접 빌드한 파일입니다. 예외로 허용하거나 Releases에서 다시 받으세요.</td>
+</tr>
+<tr>
+<td>「XenoAtlas 폴더를 찾지 못했습니다」</td>
+<td><code>XenoAtlas-Korean</code> 폴더가 <strong><code>XenoAtlas.exe</code> 가 있는 폴더 안</strong>에 있는지 확인하세요. 압축 파일 안에서 바로 실행해도 이렇게 나옵니다.</td>
+</tr>
+<tr>
+<td>「XenoAtlas 버전이 다릅니다」</td>
+<td>XenoAtlas <strong>V1.0 (build a63c60770)</strong> 이 필요합니다. 새 버전 대응을 기다려 주세요.</td>
+</tr>
+<tr>
+<td>「글꼴을 받지 못했습니다」</td>
+<td><code>font</code> 폴더의 안내대로 세방고딕 Regular를 직접 받아 넣고 다시 실행하세요.</td>
+</tr>
+<tr>
+<td>디스크 확인이 「알 수 없는 디스크」</td>
+<td>북미판 원본이 아니거나 STEP 2가 잘못된 것입니다. 해당 디스크를 다시 만드세요.</td>
+</tr>
+<tr>
+<td>게임 안 메뉴가 한국어가 아님</td>
+<td><strong>ATLAS 옵션 → 언어와 모드 → 메뉴 언어 → 한국어</strong></td>
+</tr>
+<tr>
+<td>가져오기에서 「이 폴더에서 패치를 적용한 USA 디스크를 찾지 못했습니다」</td>
+<td><strong>파일이나 폴더 고르기...</strong> 로 <code>KOR</code> 폴더를 골랐는지, <code>KOR</code> 폴더에 한글패치 <code>bin</code> 2개와 <code>cue</code> 2개가 다 있고 이름이 STEP 2와 똑같은지 확인하세요.</td>
+</tr>
+</tbody>
+</table>
+<h2>제거</h2>
+<p><code>한국어 패치 설치.exe</code> 를 다시 실행 → <strong>2</strong> 를 누르면 패치가 만든 파일만 지웁니다. 원래 <code>XenoAtlas.exe</code> 는 그대로입니다.</p>
+<h2>XenoAtlas가 업데이트되면</h2>
+<p><code>한국어 패치 설치.exe</code> 를 다시 실행하세요. 버전이 다르면 패치가 멈추고 알려 줍니다(새 버전 대응을 기다려 주세요).</p>
+<hr />
+<h2>스팀덱</h2>
+<p><strong>Proton (권장, XenoAtlas 제작진이 시험한 방식)</strong></p>
+<ol>
+<li>윈도우 PC에서 STEP 4까지 마친 XenoAtlas 폴더를 통째로 스팀덱으로 옮깁니다.</li>
+<li>데스크톱 모드 Steam → <strong>비 Steam 게임 추가</strong> → <code>XenoAtlas_ko.exe</code></li>
+<li>속성 → 호환성: <strong>Proton Experimental</strong> / 시작 옵션에 아래를 붙여 넣기<pre><code>ATLAS_CRASH_SEND=0 %command%
+</code></pre>
+</li>
+<li>STEP 5를 스팀덱에서 한 번 더 합니다(Proton은 저장 위치가 따로라서).</li>
+</ol>
+<p><strong>리눅스 전용판 (XenoAtlas 첫 버전, 시험 단계)</strong></p>
+<ol>
+<li>XenoAtlas의 <code>Linux/HOW_TO.txt</code> 순서대로 리눅스판을 풀고 <code>lay_pc_files.sh</code> 까지 실행합니다.</li>
+<li>이 패치 폴더를 리눅스판 XenoAtlas 폴더 안에 넣고 Konsole에서:<pre><code>chmod +x XenoAtlas-Korean/xenoatlas-ko-patch-linux &amp;&amp; XenoAtlas-Korean/xenoatlas-ko-patch-linux
+</code></pre>
+</li>
+<li>실행: <code>XenoAtlas_Korean.sh</code> (비 Steam 게임으로 추가, Proton 끔)</li>
+</ol>
+<hr />
+<h2>문제 신고</h2>
+<table>
+<thead>
+<tr>
+<th>문제</th>
+<th>신고할 곳</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>게임 대사 번역 오류</td>
+<td><a target="_blank" href="https://blog.naver.com/hyunjun0803jun/224086745609">한글패치 블로그 게시물</a> 댓글</td>
+</tr>
+<tr>
+<td>메뉴 한국어·동영상 자막·설치 문제</td>
+<td>이 저장소의 <strong>Issues</strong></td>
+</tr>
+<tr>
+<td>XenoAtlas 자체 버그</td>
+<td>한국어 패치 <strong>없이도</strong> 같은 문제가 생길 때만 <a target="_blank" href="https://discord.com/invite/9vGrmzvsMt">XenoAtlas Discord</a></td>
+</tr>
+</tbody>
+</table>
+<h2>알아둘 점</h2>
+<ul>
+<li>한국어판은 메뉴 언어 목록의 「일본어」 자리를 「한국어」로 씁니다. 일본어 메뉴는 원래 <code>XenoAtlas.exe</code> 로 실행하면 됩니다.</li>
+<li>동영상 자막은 한글패치 <strong>1.4</strong> 기준이고, 엔딩 노래 부분은 넣지 않았습니다.</li>
+<li>오프닝의 「너희도 신처럼 되리라」는 한글패치 원본 자막처럼 빨간색으로 표시하되, 괄호 없이 띄웁니다.</li>
+<li>한국어판은 충돌 보고서를 XenoAtlas 팀 서버로 보내지 않습니다. 보고서는 <code>Ctrl+F2</code> 폴더에 남습니다.</li>
+</ul>
+<hr />
+<h2>감사의 말</h2>
+<p>이 패치는 여러 분들이 오랜 시간 정성을 다해 쌓아 올린 작업 위에 한국어 한 겹을 얹었을 뿐입니다.
+그 노고에 깊은 존경과 진심 어린 감사를 드립니다.</p>
+<ul>
+<li><strong>제노기어스를 만든 스퀘어(현 스퀘어 에닉스) 제작진께</strong>
+28년이 지나도 잊히지 않는 이야기와 세계를 남겨 주셔서 감사합니다.</li>
+<li><strong>XenoAtlas 팀께</strong>
+원작 디스크의 동작을 한 장면씩 확인해 가며 새 엔진 위에 되살려 주신 노고에 깊이 감사드립니다.
+누구나 자기 언어로 즐길 수 있도록 언어 패치 기능을 열어 두신 덕분에 이 한국어 패치도 만들 수 있었습니다.</li>
+<li><strong>제노기어스 한글패치 제작진께</strong> (기그그그 님, 사과이즈 님, yoolose 님, 열일곱살 님, 그미래 님, 일광면 님, 혜성 님)
+방대한 대사와 깊은 세계관을 우리말로 옮기고 오랫동안 다듬어 주신 덕분에, 제노기어스를 한국어로 온전히 만날 수 있게 되었습니다.
+이 패치의 동영상 자막은 여러분의 번역을 그대로 옮겼습니다. 진심으로 감사드립니다.</li>
+<li><strong>번역 도구를 나눠 온 SadNES cITy와 개발자분들께</strong>
+여러분이 만들고 나눠 주신 번역 도구가 한글패치의 바탕이 되었습니다. 감사합니다.</li>
+<li><strong>폰트를 무료로 배포해 주신 세방그룹께</strong>
+세방고딕을 누구나 쓸 수 있게 무료로 배포해 주셔서 감사합니다.</li>
+</ul>
+<blockquote>
+<p><strong>To the XenoAtlas team</strong> — Thank you, sincerely, for rebuilding Xenogears with such care, scene by scene,
+and for opening the language-patch feature to fan translations. This Korean patch exists only because of your work.
+It ships none of your files, keeps the Korean build from sending crash reports to your server so our bugs never reach you,
+and will be taken down at once if you ask.</p>
+</blockquote>
+<hr />
+<h2>출처·크레딧</h2>
+<ul>
+<li><strong>원작</strong>: 제노기어스(Xenogears) © 1998 SQUARE (현 SQUARE ENIX). 이 패치는 스퀘어 에닉스와 관계없는 비공식 팬 작업입니다.</li>
+<li><strong>XenoAtlas</strong>: XenoAtlas 팀 — <a target="_blank" href="https://discord.com/invite/9vGrmzvsMt">Discord</a></li>
+<li><strong>제노기어스 한글패치</strong>: <a target="_blank" href="https://blog.naver.com/hyunjun0803jun/224086745609">블로그</a> · <a target="_blank" href="https://github.com/poketony/XGKOR">작업 저장소 XGKOR</a>
+<ul>
+<li>패치 제작 총괄: 기그그그</li>
+<li>초벌 번역: 기그그그, 사과이즈, yoolose, 열일곱살</li>
+<li>번역 검수: 기그그그</li>
+<li>번역 시트 제작: 열일곱살</li>
+<li>테스트 플레이: 기그그그, 사과이즈</li>
+<li>툴 제작: 그미래, 일광면</li>
+<li>Special Thanks: 혜성</li>
+</ul>
+</li>
+<li><strong>글꼴</strong>: 세방고딕 2.0 © 세방그룹 — <a target="_blank" href="https://www.sebanggroup.com/client/ko/company/font">공식 페이지</a> (2026-12-16 게시 라이선스 기준, 폰트 파일 미포함)</li>
+<li><strong>XenoAtlas 메뉴 한국어 번역·동영상 자막 이식·설치 프로그램</strong>: 이 저장소</li>
+</ul>
+<h2>권리 안내</h2>
+<ul>
+<li>비영리 팬 패치입니다. 유료 판매·후원 연결에 쓰지 마세요.</li>
+<li>한글패치 제작진의 요청대로 <strong>패치된 디스크 이미지(ROM)는 배포하지 마세요.</strong></li>
+<li>권리자께서 요청하시면 즉시 내리겠습니다. 이 저장소의 Issues로 알려 주세요.</li>
+<li>설치 프로그램 코드(<code>src/*.go</code>)는 MIT 라이선스입니다. <code>src/data/</code> 의 번역·자막은 각 원저작자의 권리를 따르며 MIT 대상이 아닙니다(<code>LICENSE</code> 참고).</li>
+</ul>
+
+</body></html>

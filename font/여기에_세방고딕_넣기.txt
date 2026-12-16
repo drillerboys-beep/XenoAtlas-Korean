@@ -1,0 +1,9 @@
+﻿보통은 아무것도 하지 않아도 됩니다.
+「한국어 패치 설치.exe」가 세방고딕이 없으면 세방그룹 공식 사이트에서 받아 이 폴더에 넣습니다.
+
+인터넷이 안 되는 PC라면 직접 넣으세요.
+  받는 곳: https://www.sebanggroup.com/client/ko/company/font
+  Regular만: https://www.sebanggroup.com/download/SEBANG_GOTHIC_2.0_Regular.zip
+  압축을 풀어 「세방고딕 2.0_Regular.ttf」 하나를 이 폴더에 넣으면 됩니다.
+
+폰트 파일은 저장소에 올리지 않습니다(라이선스상 폰트 파일 재배포 제한).
