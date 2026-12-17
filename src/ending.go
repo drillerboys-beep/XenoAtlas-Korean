@@ -77,7 +77,7 @@ func readEnding(game string, quiet bool) (cues []endingCue, sum string) {
 			continue
 		}
 		text := strings.TrimSpace(f[len(f)-1])
-		if text == "" {
+		if text == "" || text == "텍스트 입력" { // 빈 양식의 자리 표시는 비운 것으로 본다
 			continue
 		}
 		var lines []string

@@ -32,7 +32,7 @@ jobs:
           GOOS=linux GOARCH=amd64 go build -trimpath -o ../dist/XenoAtlas-Korean/xenoatlas-ko-patch-linux .
       - name: 묶기
         run: |
-          cp "설치 가이드.html" LICENSE dist/XenoAtlas-Korean/
+          cp "설치 가이드.html" LICENSE 엔딩자막_양식.txt dist/XenoAtlas-Korean/
           cp licenses/*.txt dist/XenoAtlas-Korean/licenses/
           cp steaminput/* dist/XenoAtlas-Korean/스팀덱_조작템플릿/
           # 한글 파일 이름이 윈도우 탐색기에서 깨지지 않도록 UTF-8 표시를 넣어 묶습니다
