@@ -40,6 +40,11 @@ type dialogueDoc struct {
 		Font  string `json:"font"`
 		Cells []int  `json:"cells"`
 	} `json:"suite"`
+	// 패처가 한글패치를 직접 넣을 때만 채우는 칸 (게임이 만든 글꼴이 없을 때)
+	Fill struct {
+		Cells   []int `json:"cells"`    // SUITE 그림의 같은 칸
+		JPCells []int `json:"jp_cells"` // 일본어 HD 글꼴의 같은 칸
+	} `json:"fill"`
 }
 
 const pageMagic = "ATLSFNT1"
@@ -102,47 +107,55 @@ func dataDirs(game string) []string {
 
 // 한글패치를 가져온 모드 폴더 (디스크 해시가 맞거나 이름에 「한국」「kor」가 든 것)
 func koreanMods(game string, doc *dialogueDoc) []string {
+	var out []string
+	for _, dd := range dataDirs(game) {
+		out = append(out, koreanModsAt(dd, doc)...)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// 데이터 폴더 하나(dd)의 한국어 모드 폴더들
+func koreanModsAt(dd string, doc *dialogueDoc) []string {
 	known := map[string]bool{}
 	for _, s := range doc.Discs {
 		known[strings.ToLower(s)] = true
 	}
 	var out []string
-	for _, dd := range dataDirs(game) {
-		ents, err := os.ReadDir(filepath.Join(dd, "mods"))
-		if err != nil {
+	ents, err := os.ReadDir(filepath.Join(dd, "mods"))
+	if err != nil {
+		return nil
+	}
+	for _, e := range ents {
+		if !e.IsDir() {
 			continue
 		}
-		for _, e := range ents {
-			if !e.IsDir() {
-				continue
-			}
-			md := filepath.Join(dd, "mods", e.Name())
-			b, err := os.ReadFile(filepath.Join(md, "mod.json"))
-			if err != nil || !exists(filepath.Join(md, pageName)) {
-				continue
-			}
-			var mj struct {
-				Name  string `json:"name"`
-				Discs []struct {
-					Sha string `json:"sha256"`
-				} `json:"discs"`
-			}
-			if json.Unmarshal(b, &mj) != nil {
-				continue
-			}
-			ok := false
-			for _, d := range mj.Discs {
-				if known[strings.ToLower(d.Sha)] {
-					ok = true
-				}
-			}
-			n := strings.ToLower(mj.Name)
-			if strings.Contains(n, "한국") || strings.Contains(n, "kor") {
+		md := filepath.Join(dd, "mods", e.Name())
+		b, err := os.ReadFile(filepath.Join(md, "mod.json"))
+		if err != nil || !exists(filepath.Join(md, pageName)) {
+			continue
+		}
+		var mj struct {
+			Name  string `json:"name"`
+			Discs []struct {
+				Sha string `json:"sha256"`
+			} `json:"discs"`
+		}
+		if json.Unmarshal(b, &mj) != nil {
+			continue
+		}
+		ok := false
+		for _, d := range mj.Discs {
+			if known[strings.ToLower(d.Sha)] {
 				ok = true
 			}
-			if ok {
-				out = append(out, md)
-			}
+		}
+		n := strings.ToLower(mj.Name)
+		if strings.Contains(n, "한국") || strings.Contains(n, "kor") {
+			ok = true
+		}
+		if ok {
+			out = append(out, md)
 		}
 	}
 	sort.Strings(out)

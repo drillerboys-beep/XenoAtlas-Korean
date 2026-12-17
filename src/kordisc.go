@@ -1,0 +1,281 @@
+package main
+
+// 가이드 2단계 자동화: KOR 폴더에 한글패치 1.4 적용 디스크가 없으면
+// 사용자의 북미판 원본 bin 에 사용자가 받은 한글패치 xdelta(USA-KOR-CD1/2.xdelta)를 직접 적용해 만든다.
+// xdelta 파일은 압축을 푼 폴더에 있어도, 받은 zip 안에 그대로 있어도 된다. 이 프로그램에는 xdelta 가 들어 있지 않다.
+
+import (
+	"archive/zip"
+	"bufio"
+	"crypto/md5"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type discSpec struct {
+	usaMD5, korMD5   string
+	usaSize, korSize int64
+}
+
+var discSpecs = [2]discSpec{
+	{"110ece1c6b0fdcd443df340fa7db30f4", "37cb975dd2ff5661cac9dfa2cc6a1b61", 718738272, 718484256},
+	{"f942f416066a6473226b21a1504416f3", "e1dc2089ca292cbb581c05c121b499b9", 688700880, 724263120},
+}
+
+func korBinName(n int) string { return fmt.Sprintf("Xenogears KOR (Disc %d).bin", n) }
+
+// 한글패치에 든 cue 와 같은 내용
+func korCue(n int) string {
+	return "FILE \"" + korBinName(n) + "\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"
+}
+
+// 폴더들에서 크기가 size 이고 MD5 가 want 인 bin 을 찾는다(크기가 맞는 것만 MD5 를 잰다)
+func findDisc(dirs []string, size int64, want string) string {
+	for _, d := range dirs {
+		ents, err := os.ReadDir(d)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".bin") {
+				continue
+			}
+			info, err := e.Info()
+			if err != nil || info.Size() != size {
+				continue
+			}
+			p := filepath.Join(d, e.Name())
+			if md5File(p) == want {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+// 폴더에 크기가 size 인 bin 이 있는지 (KOR 에 사용자가 직접 만든 디스크가 있으면 건드리지 않는다)
+func hasBinOfSize(dir string, size int64) bool {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range ents {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".bin") {
+			continue
+		}
+		if info, err := e.Info(); err == nil && info.Size() == size {
+			return true
+		}
+	}
+	return false
+}
+
+// xdelta 를 찾을 폴더: 게임 폴더·그 위 두 단계 폴더·받은 파일(Downloads) 폴더와 각각의 바로 아래 폴더(깊이 1)
+func deltaDirs(game string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(d string) {
+		if a, err := filepath.Abs(d); err == nil && !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	skip := map[string]bool{"data": true, "godot": true, "assets": true, "atlas": true, "packs": true, "_rollback": true,
+		"licenses": true, "movie_subtitles": true, "orchestral": true, "xenoatlas_ko": true, "mac": true}
+	bases := []string{game, filepath.Dir(game), filepath.Dir(filepath.Dir(game))}
+	if home, err := os.UserHomeDir(); err == nil { // 받은 파일 폴더에 그대로 둔 한글패치 zip
+		bases = append(bases, filepath.Join(home, "Downloads"))
+	}
+	for _, base := range bases {
+		add(base)
+		ents, err := os.ReadDir(base)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if e.IsDir() && !skip[strings.ToLower(e.Name())] {
+				add(filepath.Join(base, e.Name()))
+			}
+		}
+	}
+	return out
+}
+
+type deltaSrc struct {
+	desc string                        // 사용자에게 보일 위치
+	open func() (io.ReadCloser, error) // xdelta 내용을 처음부터 읽는다
+}
+
+// 디스크 번호 n 의 xdelta 후보들 (낱개 파일 먼저, 그다음 zip 안)
+func findDeltas(game string, n int) []deltaSrc {
+	suffix := fmt.Sprintf("kor-cd%d.xdelta", n)
+	var files, zips []deltaSrc
+	for _, d := range deltaDirs(game) {
+		ents, err := os.ReadDir(d)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if e.IsDir() {
+				continue
+			}
+			name := strings.ToLower(e.Name())
+			p := filepath.Join(d, e.Name())
+			if strings.HasSuffix(name, suffix) {
+				files = append(files, deltaSrc{p, func() (io.ReadCloser, error) { return os.Open(p) }})
+			}
+			if strings.HasSuffix(name, ".zip") {
+				zr, err := zip.OpenReader(p)
+				if err != nil {
+					continue
+				}
+				for _, f := range zr.File {
+					// 한글패치 zip 의 이름은 CP949 일 수 있어 끝의 영문 부분만 본다
+					if strings.HasSuffix(strings.ToLower(f.Name), suffix) {
+						zf := f
+						zp := p
+						zips = append(zips, deltaSrc{zp + " 안의 " + filepath.Base(strings.ReplaceAll(zf.Name, "\\", "/")),
+							func() (io.ReadCloser, error) {
+								zr2, err := zip.OpenReader(zp)
+								if err != nil {
+									return nil, err
+								}
+								for _, g := range zr2.File {
+									if g.Name == zf.Name {
+										rc, err := g.Open()
+										if err != nil {
+											zr2.Close()
+											return nil, err
+										}
+										return struct {
+											io.Reader
+											io.Closer
+										}{rc, closers{rc, zr2}}, nil
+									}
+								}
+								zr2.Close()
+								return nil, fmt.Errorf("zip 안에서 사라짐")
+							}})
+					}
+				}
+				zr.Close()
+			}
+		}
+	}
+	return append(files, zips...)
+}
+
+type closers []io.Closer
+
+func (c closers) Close() error {
+	for _, x := range c {
+		x.Close()
+	}
+	return nil
+}
+
+// applyDelta: src(북미판) + xdelta → dst. MD5 가 한글패치 1.4 와 같을 때만 dst 를 남긴다.
+func applyDelta(src string, d deltaSrc, dst string, sp discSpec, label string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	rc, err := d.open()
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	tmp := dst + ".part"
+	out, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	h := md5.New()
+	bw := bufio.NewWriterSize(out, 4<<20)
+	last := -1
+	err = vcdiffApply(in, rc, io.MultiWriter(bw, h), func(done int64) {
+		p := int(done * 100 / sp.korSize)
+		if p/10 != last/10 {
+			last = p
+			fmt.Printf("\r      %s 만드는 중... %3d%%", label, p)
+		}
+	})
+	if err == nil {
+		err = bw.Flush()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	fmt.Println()
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != sp.korMD5 {
+		os.Remove(tmp)
+		return fmt.Errorf("결과가 한글패치 1.4 적용본과 다릅니다(xdelta 판본이 다를 수 있음)")
+	}
+	os.Remove(dst)
+	if err := os.Rename(tmp, dst); err != nil {
+		return err
+	}
+	if info, err := os.Stat(dst); err == nil { // 디스크 확인에서 다시 재지 않게
+		md5Cache[fmt.Sprintf("%s|%d|%d", dst, info.Size(), info.ModTime().UnixNano())] = sp.korMD5
+	}
+	return nil
+}
+
+// makeKOR: KOR 폴더에 없는 한글패치 디스크를 만든다. 만든 디스크 수를 돌려준다.
+func makeKOR(game string) (made int) {
+	kor := filepath.Join(game, "KOR")
+	usaDirs := []string{filepath.Join(game, "Discs"), game}
+	for i, sp := range discSpecs {
+		n := i + 1
+		if hasBinOfSize(kor, sp.korSize) || hasBinOfSize(filepath.Join(game, "KOR_mod"), sp.korSize) {
+			continue // 이미 있음 (맞는지는 디스크 확인에서 알려 줌)
+		}
+		label := fmt.Sprintf("CD%d", n)
+		usa := findDisc(usaDirs, sp.usaSize, sp.usaMD5)
+		if usa == "" {
+			fmt.Printf("      %s: Discs 폴더에 북미판 원본 %s bin 이 없어 한글패치 디스크를 만들지 못했습니다.\n", label, label)
+			continue
+		}
+		ds := findDeltas(game, n)
+		if len(ds) == 0 {
+			fmt.Printf("      %s: 한글패치 파일(USA-KOR-CD%d.xdelta 또는 그것이 든 zip)을 찾지 못했습니다.\n", label, n)
+			fmt.Println("          한글패치 압축 파일을 XenoAtlas 폴더 안에 넣고 다시 실행하세요.")
+			continue
+		}
+		if err := os.MkdirAll(kor, 0o755); err != nil {
+			fmt.Printf("      %s: KOR 폴더를 만들지 못했습니다: %v\n", label, err)
+			continue
+		}
+		dst := filepath.Join(kor, korBinName(n))
+		ok := false
+		for _, d := range ds {
+			fmt.Printf("      %s: %s + %s\n", label, filepath.Base(usa), d.desc)
+			if err := applyDelta(usa, d, dst, sp, label); err != nil {
+				fmt.Printf("      %s: 적용하지 못했습니다 - %v\n", label, err)
+				continue
+			}
+			ok = true
+			break
+		}
+		if !ok {
+			continue
+		}
+		cue := filepath.Join(kor, strings.TrimSuffix(korBinName(n), ".bin")+".cue")
+		if err := os.WriteFile(cue, []byte(korCue(n)), 0o644); err != nil {
+			fmt.Printf("      %s: cue 를 쓰지 못했습니다: %v\n", label, err)
+			continue
+		}
+		fmt.Printf("      %s: %s  ✔\n", label, filepath.Join("KOR", korBinName(n)))
+		made++
+	}
+	return
+}

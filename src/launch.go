@@ -39,7 +39,12 @@ type markInfo struct {
 	Files   []string   `json:"files"`
 	Live    []liveFile `json:"live"`
 	Ending  string     `json:"ending_subs,omitempty"` // 엔딩자막.txt 의 SHA-256 (넣었을 때)
+	// 패처가 한글패치(모드)를 넣은 데이터 폴더들. 사용자가 게임에서 그 모드를 지웠으면 다시 넣지 않는다.
+	AutoMods []string `json:"auto_mods,omitempty"`
 }
+
+// 스팀 시작 옵션(--wrap)으로 프로톤에서 윈도우판을 켜는 중인지
+var launchProton bool
 
 func readMark(game string) (markInfo, bool) {
 	var m markInfo
@@ -179,6 +184,17 @@ func launchPrep(game, self string, quiet bool) (code int) {
 			fmt.Println()
 		}
 	}
+	if dd := gameDataDir(game, launchProton); dd != "" && !hasString(m.AutoMods, dd) {
+		// 처음 한 번: 이 데이터 폴더에 한국어 모드가 없고 KOR 디스크가 있으면 넣는다(가이드 5단계 자동)
+		if _, created, _ := ensureKoreanMod(game, dd, nil, quiet); created {
+			m2, _ := readMark(game)
+			m2.AutoMods = append(m2.AutoMods, dd)
+			writeMark(game, m2)
+			if !quiet {
+				fmt.Println("한글패치를 게임에 넣었습니다(첫 실행 언어 화면에서 한국어가 저절로 골라집니다).")
+			}
+		}
+	}
 	applyDialogueFont(game, nil, true)
 	placeLive(game, ui.Live)
 	if !quiet {
@@ -234,8 +250,18 @@ func wrapRun(game, self string, cmdline []string) int {
 		return 1
 	}
 	code := 0
+	for _, a := range cmdline {
+		if strings.HasSuffix(strings.ToLower(a), ".exe") {
+			launchProton = true
+		}
+	}
 	if game != "" {
 		code = launchPrep(game, self, true)
+		// 첫 실행 언어 화면 답: 한국어 모드가 들어 있을 때만
+		id16 := koModID(koDoc())[:16]
+		if dd := gameDataDir(game, launchProton); code != 2 && dd != "" && exists(filepath.Join(dd, "mods", id16, "mod.json")) {
+			cmdline = append(cmdline, "--", firstRunAnswer(id16))
+		}
 	}
 	if code == 2 {
 		// 한국어판을 쓸 수 없으면 같은 명령으로 원래 게임을 켠다
@@ -268,13 +294,31 @@ func wrapRun(game, self string, cmdline []string) int {
 	return 0
 }
 
+func hasString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
 // 윈도우 실행기(.bat). 경로에 괄호가 있어도 깨지지 않게 괄호 블록을 쓰지 않는다.
-func winLauncher(rel string, hook bool) string {
+// 한국어 모드가 데이터 폴더에 있으면 첫 실행 언어 화면에 답(한국어·일본어 음성·자막 켬)을 넘긴다(그 화면이 나올 때만 쓰임).
+func winLauncher(rel string, hook bool, id16 string) string {
 	b := "@echo off\r\ncd /d \"%~dp0\"\r\nset \"ATLAS_CRASH_SEND=0\"\r\n" +
 		"if not defined ATLAS_LOCALE set \"ATLAS_LOCALE=ko\"\r\n" +
 		"if exist \"%~dp0data\\game\\disc1.json\" set \"ATLAS_DATA_DIR=%~dp0data\"\r\n"
+	run := func(wait string) string {
+		return "set \"KD=%APPDATA%\\XenoAtlas\\data\"\r\n" +
+			"if defined ATLAS_DATA_DIR set \"KD=%ATLAS_DATA_DIR%\"\r\n" +
+			"set \"KA=\"\r\n" +
+			"if exist \"%KD%\\mods\\" + id16 + "\\mod.json\" set \"KA=" + firstRunAnswer(id16) + "\"\r\n" +
+			"if defined KA start \"\" " + wait + "\"%~dp0XenoAtlas_ko.exe\" -- \"%KA%\"\r\n" +
+			"if not defined KA start \"\" " + wait + "\"%~dp0XenoAtlas_ko.exe\"\r\n"
+	}
 	if !hook {
-		return b + "start \"\" \"%~dp0XenoAtlas_ko.exe\"\r\n"
+		return b + run("")
 	}
 	b += "set \"KO=\"\r\n" +
 		"for %%f in (\"%~dp0" + strings.ReplaceAll(rel, "/", "\\") + "\\*.exe\") do set \"KO=%%f\"\r\n" +
@@ -282,7 +326,7 @@ func winLauncher(rel string, hook bool) string {
 		"\"%KO%\" --launch --no-pause \"%~dp0.\"\r\n" +
 		"if errorlevel 2 goto original\r\n" +
 		":run\r\n" +
-		"start \"\" /wait \"%~dp0XenoAtlas_ko.exe\"\r\n" +
+		run("/wait ") +
 		"if defined KO \"%KO%\" --after-game --quiet --no-pause \"%~dp0.\"\r\n" +
 		"exit /b\r\n" +
 		":original\r\n" +
@@ -290,18 +334,20 @@ func winLauncher(rel string, hook bool) string {
 	return b
 }
 
-func linuxLauncher(rel string, hook bool) string {
+func linuxLauncher(rel string, hook bool, id16 string) string {
 	b := "#!/bin/bash\n# 제노기어스 아틀라스 한국어판 실행\n" +
 		"DIR=\"$(cd \"$(dirname \"$(readlink -f \"$0\")\")\" && pwd)\"\nexport ATLAS_CRASH_SEND=0\n" +
 		"export ATLAS_LOCALE=\"${ATLAS_LOCALE:-ko}\"\n" +
 		"[ -f \"$DIR/data/game/disc1.json\" ] && export ATLAS_DATA_DIR=\"$DIR/data\"\n"
+	ka := "KD=\"${ATLAS_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/XenoAtlas/data}\"\n" +
+		"KA=()\n[ -f \"$KD/mods/" + id16 + "/mod.json\" ] && KA=(-- \"" + firstRunAnswer(id16) + "\")\n"
 	if !hook {
-		return b + "exec \"$DIR/XenoAtlas_ko.x86_64\" \"$@\"\n"
+		return b + ka + "exec \"$DIR/XenoAtlas_ko.x86_64\" \"$@\" \"${KA[@]}\"\n"
 	}
 	b += "P=\"$DIR/" + filepath.ToSlash(rel) + "/xenoatlas-ko-patch-linux\"\n" +
 		"rc=0\n[ -x \"$P\" ] && { \"$P\" --launch --quiet --no-pause \"$DIR\" >/dev/null 2>&1; rc=$?; }\n" +
-		"[ \"$rc\" = 2 ] && exec \"$DIR/XenoAtlas.x86_64\" \"$@\"\n" +
-		"\"$DIR/XenoAtlas_ko.x86_64\" \"$@\"\nrc=$?\n" +
+		"[ \"$rc\" = 2 ] && exec \"$DIR/XenoAtlas.x86_64\" \"$@\"\n" + ka +
+		"\"$DIR/XenoAtlas_ko.x86_64\" \"$@\" \"${KA[@]}\"\nrc=$?\n" +
 		"[ -x \"$P\" ] && \"$P\" --after-game --quiet --no-pause \"$DIR\" >/dev/null 2>&1\n" +
 		"exit $rc\n"
 	return b

@@ -21,7 +21,7 @@ import (
 	"strings"
 )
 
-const patchVersion = "1.2.0"
+const patchVersion = "1.3.0"
 const markName = "한국어패치_설치정보.json"
 const launcherWin = "제노기어스 아틀라스 한국어판.bat"
 const launcherLinux = "XenoAtlas_Korean.sh"
@@ -190,7 +190,17 @@ func checkBuild(game string, known []string) (string, string, bool) {
 
 // ---------------------------------------------------------------- 디스크 확인
 
+var md5Cache = map[string]string{}
+
 func md5File(p string) string {
+	info, err := os.Stat(p)
+	if err != nil {
+		return ""
+	}
+	key := fmt.Sprintf("%s|%d|%d", p, info.Size(), info.ModTime().UnixNano())
+	if v, ok := md5Cache[key]; ok {
+		return v
+	}
 	f, err := os.Open(p)
 	if err != nil {
 		return ""
@@ -198,7 +208,9 @@ func md5File(p string) string {
 	defer f.Close()
 	h := md5.New()
 	io.Copy(h, f)
-	return hex.EncodeToString(h.Sum(nil))
+	v := hex.EncodeToString(h.Sum(nil))
+	md5Cache[key] = v
+	return v
 }
 
 func checkDiscs(game string) {
@@ -283,7 +295,7 @@ func install(game, self string, rebuild bool) {
 	must(err)
 	hangul := []rune(ui.Hangul)
 
-	fmt.Println("[1/5] 메뉴 한국어 번역 적용...")
+	fmt.Println("[1/6] 메뉴 한국어 번역 적용...")
 	repl := map[string][]byte{}
 	var order []string
 	skippedAll := 0
@@ -318,7 +330,7 @@ func install(game, self string, rebuild bool) {
 		fmt.Printf("      (새 빌드에서 찾지 못해 건너뛴 문구 %d곳 - 원래 문구로 나옵니다)\n", skippedAll)
 	}
 
-	fmt.Println("[2/5] 메뉴 글꼴(한글 2350자, 영문·숫자) 만들기...")
+	fmt.Println("[2/6] 메뉴 글꼴(한글 2350자, 영문·숫자) 만들기...")
 	jp := ui.JPPage
 	orig := pckTexture(pck, jp.TexturePrefix)
 	cw, chh, cols := jp.Cell[0], jp.Cell[1], jp.Cols
@@ -348,36 +360,25 @@ func install(game, self string, rebuild bool) {
 	caps := installPadCaps(game, pck) // 패드 보기·메뉴 버튼 아이콘을 실제 모양으로
 	fmt.Println("      ✔")
 
-	fmt.Println("[3/5] 동영상 한국어 자막 넣기...")
+	fmt.Println("[3/6] 동영상 한국어 자막 넣기...")
 	endingSum := installSubtitles(game, sub, false)
 	fmt.Println("      ✔")
 
 	rel, rerr := filepath.Rel(game, self)
 	hook := rerr == nil && rel != "." && !strings.HasPrefix(rel, "..") && isASCII(rel)
 
-	fmt.Println("[4/5] 대사 글꼴(HD 한글) 바꾸기...")
-	done, imported := applyDialogueFont(game, orig, false)
-	if imported == 0 {
-		fmt.Println("      게임에서 아직 한글패치를 가져오지 않아 건너뜁니다.")
-		if hook {
-			fmt.Println("      가져온 뒤(가이드 5단계)에는 실행할 때 자동으로 바뀝니다.")
-		}
-	} else {
-		fmt.Printf("      %d곳 바꿈  ✔\n", done)
-	}
-
-	fmt.Println("[5/5] 실행 파일 만들기...")
+	fmt.Println("[4/6] 실행 파일 만들기...")
 	files := []string{"XenoAtlas_ko.pck", jp.Out, us.Out, "godot/data/display/" + sub.Render.Page, "movie_subtitles/jp.json"}
 	files = append(files, caps...)
 	if mode == "windows" {
 		linkOrCopy(filepath.Join(game, "XenoAtlas.exe"), filepath.Join(game, "XenoAtlas_ko.exe"))
-		must(os.WriteFile(filepath.Join(game, launcherWin), []byte(winLauncher(rel, hook)), 0o644))
+		must(os.WriteFile(filepath.Join(game, launcherWin), []byte(winLauncher(rel, hook, koModID(koDoc())[:16])), 0o644))
 		files = append(files, "XenoAtlas_ko.exe", launcherWin)
 	} else {
 		exe := filepath.Join(game, "XenoAtlas_ko.x86_64")
 		linkOrCopy(filepath.Join(game, "XenoAtlas.x86_64"), exe)
 		os.Chmod(exe, 0o755)
-		must(os.WriteFile(filepath.Join(game, launcherLinux), []byte(linuxLauncher(rel, hook)), 0o755))
+		must(os.WriteFile(filepath.Join(game, launcherLinux), []byte(linuxLauncher(rel, hook, koModID(koDoc())[:16])), 0o755))
 		files = append(files, "XenoAtlas_ko.x86_64", launcherLinux)
 	}
 	// 예전 판이 원래 이름 위에 덮어 두었던 그림(1.1.x 까지): 새 판은 쓰지 않으므로 치운다
@@ -395,15 +396,34 @@ func install(game, self string, rebuild bool) {
 			}
 		}
 	}
-	writeMark(game, markInfo{Patch: "XenoAtlas 한국어 패치", Version: patchVersion, Build: build, Source: pckSig(game), Files: files, Live: ui.Live, Ending: endingSum})
+	writeMark(game, markInfo{Patch: "XenoAtlas 한국어 패치", Version: patchVersion, Build: build, Source: pckSig(game), Files: files, Live: ui.Live, Ending: endingSum, AutoMods: prev.AutoMods})
 	fmt.Println("      ✔")
 	if rebuild {
 		return
 	}
 
-	fmt.Println()
-	fmt.Println("디스크 확인(있을 때만)...")
+	fmt.Println("[5/6] 디스크 확인 (한글패치 디스크가 없으면 만들기)...")
+	makeKOR(game)
 	checkDiscs(game)
+
+	fmt.Println("[6/6] 게임에 한글패치 넣기 · 대사 글꼴(HD 한글)...")
+	dd := gameDataDir(game, false)
+	_, created, why := ensureKoreanMod(game, dd, orig, false)
+	if created {
+		m, _ := readMark(game)
+		m.AutoMods = append(m.AutoMods, dd)
+		writeMark(game, m)
+		fmt.Println("      한글패치를 넣었습니다 → " + filepath.Join(dd, "mods"))
+	}
+	done, imported := applyDialogueFont(game, orig, true)
+	if imported > 0 {
+		if done > 0 {
+			fmt.Printf("      대사 글꼴 %d곳 HD 한글로 바꿈\n", done)
+		}
+		fmt.Println("      ✔")
+	} else if why != "" {
+		fmt.Println("      넣지 못했습니다: " + why)
+	}
 
 	fmt.Println()
 	fmt.Println("==================================================")
@@ -415,13 +435,13 @@ func install(game, self string, rebuild bool) {
 		fmt.Println(" 이제 XenoAtlas 폴더의 " + launcherLinux + " 로 실행하세요.")
 	}
 	fmt.Println(" 메뉴는 처음부터 한국어로 나옵니다(메뉴 언어를 따로 고르지 않아도 됨).")
-	if imported == 0 {
-		fmt.Println(" 첫 실행 때 게임 안에서 KOR 폴더를 「언어 패치 가져오기」로 가져옵니다(가이드 5단계, 처음 한 번).")
+	if imported > 0 {
+		fmt.Println(" 게임 대사 한글패치도 넣어 두었습니다. 첫 실행 때 언어 화면은 저절로 「한국어」가 골라집니다.")
+	} else {
+		fmt.Println(" 첫 실행 때 게임 안에서 KOR 폴더를 「언어 패치 가져오기」로 가져옵니다(가이드 「막힐 때」 참고, 처음 한 번).")
 		if !hook {
 			fmt.Println(" 가져온 뒤에는 게임을 끄고 이 설치 프로그램을 한 번 더 실행하세요(대사 글꼴을 HD 한글로 바꿈).")
 		}
-	} else {
-		fmt.Println(" 한글패치는 이 PC의 게임에 이미 가져와 있습니다. 가이드 5단계는 건너뛰고 바로 실행하면 됩니다.")
 	}
 	fmt.Println(" XenoAtlas 공식 업데이트를 받아도 됩니다. 업데이트 뒤 이 실행 파일로 켜면 한국어판이 새 버전에 맞게 저절로 다시 만들어집니다.")
 }
@@ -433,7 +453,8 @@ func uninstall(game string) {
 		fail("이 폴더에는 한국어 패치 설치 정보가 없습니다.")
 	}
 	var info struct {
-		Files []string `json:"files"`
+		Files    []string `json:"files"`
+		AutoMods []string `json:"auto_mods"`
 	}
 	must(json.Unmarshal(b, &info))
 	for _, rel := range info.Files {
@@ -456,6 +477,12 @@ func uninstall(game string) {
 	os.Remove(p)
 	fmt.Println()
 	fmt.Println("한국어 패치를 제거했습니다. 원래 XenoAtlas 실행 파일로 실행하면 됩니다.")
+	if len(info.AutoMods) > 0 {
+		fmt.Println("게임 데이터 폴더에 넣어 둔 한글패치(언어 「한국어」)는 남겨 두었습니다. 필요 없으면 게임의 언어 설정에서 지우세요:")
+		for _, d := range info.AutoMods {
+			fmt.Println("  " + filepath.Join(d, "mods"))
+		}
+	}
 }
 
 func main() {
