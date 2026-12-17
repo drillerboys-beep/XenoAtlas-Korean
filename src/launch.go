@@ -230,6 +230,9 @@ func wrapRun(game, self string, cmdline []string) int {
 	c := exec.Command(cmdline[0], cmdline[1:]...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	c.Env = append(os.Environ(), "ATLAS_CRASH_SEND=0")
+	if os.Getenv("ATLAS_LOCALE") == "" {
+		c.Env = append(c.Env, "ATLAS_LOCALE=ko") // 메뉴 언어 「자동」이 시스템 언어와 상관없이 한국어로
+	}
 	err := c.Run()
 	if game != "" {
 		afterGame(game)
@@ -247,6 +250,7 @@ func wrapRun(game, self string, cmdline []string) int {
 // 윈도우 실행기(.bat). 경로에 괄호가 있어도 깨지지 않게 괄호 블록을 쓰지 않는다.
 func winLauncher(rel string, hook bool) string {
 	b := "@echo off\r\ncd /d \"%~dp0\"\r\nset \"ATLAS_CRASH_SEND=0\"\r\n" +
+		"if not defined ATLAS_LOCALE set \"ATLAS_LOCALE=ko\"\r\n" +
 		"if exist \"%~dp0data\\game\\disc1.json\" set \"ATLAS_DATA_DIR=%~dp0data\"\r\n"
 	if !hook {
 		return b + "start \"\" \"%~dp0XenoAtlas_ko.exe\"\r\n"
@@ -268,6 +272,7 @@ func winLauncher(rel string, hook bool) string {
 func linuxLauncher(rel string, hook bool) string {
 	b := "#!/bin/bash\n# 제노기어스 아틀라스 한국어판 실행\n" +
 		"DIR=\"$(cd \"$(dirname \"$(readlink -f \"$0\")\")\" && pwd)\"\nexport ATLAS_CRASH_SEND=0\n" +
+		"export ATLAS_LOCALE=\"${ATLAS_LOCALE:-ko}\"\n" +
 		"[ -f \"$DIR/data/game/disc1.json\" ] && export ATLAS_DATA_DIR=\"$DIR/data\"\n"
 	if !hook {
 		return b + "exec \"$DIR/XenoAtlas_ko.x86_64\" \"$@\"\n"

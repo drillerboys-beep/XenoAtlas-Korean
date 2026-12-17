@@ -384,10 +384,16 @@ func install(game, self string, rebuild bool) {
 	must(os.WriteFile(jpj, subJSON, 0o644))
 	fmt.Println("      ✔")
 
+	rel, rerr := filepath.Rel(game, self)
+	hook := rerr == nil && rel != "." && !strings.HasPrefix(rel, "..") && isASCII(rel)
+
 	fmt.Println("[4/5] 대사 글꼴(HD 한글) 바꾸기...")
-	if done, found := applyDialogueFont(game, orig, false); found == 0 {
+	done, imported := applyDialogueFont(game, orig, false)
+	if imported == 0 {
 		fmt.Println("      게임에서 아직 한글패치를 가져오지 않아 건너뜁니다.")
-		fmt.Println("      가져온 뒤(가이드 5단계)에는 실행할 때 자동으로 바뀝니다.")
+		if hook {
+			fmt.Println("      가져온 뒤(가이드 5단계)에는 실행할 때 자동으로 바뀝니다.")
+		}
 	} else {
 		fmt.Printf("      %d곳 바꿈  ✔\n", done)
 	}
@@ -395,8 +401,6 @@ func install(game, self string, rebuild bool) {
 	fmt.Println("[5/5] 실행 파일 만들기...")
 	files := []string{"XenoAtlas_ko.pck", jp.Out, us.Out, "godot/data/display/" + rs.Page, "movie_subtitles/jp.json"}
 	files = append(files, caps...)
-	rel, rerr := filepath.Rel(game, self)
-	hook := rerr == nil && rel != "." && !strings.HasPrefix(rel, "..") && isASCII(rel)
 	if mode == "windows" {
 		linkOrCopy(filepath.Join(game, "XenoAtlas.exe"), filepath.Join(game, "XenoAtlas_ko.exe"))
 		must(os.WriteFile(filepath.Join(game, launcherWin), []byte(winLauncher(rel, hook)), 0o644))
@@ -442,9 +446,14 @@ func install(game, self string, rebuild bool) {
 	} else {
 		fmt.Println(" 이제 XenoAtlas 폴더의 " + launcherLinux + " 로 실행하세요.")
 	}
-	fmt.Println(" 첫 실행 때 게임 안에서 KOR 폴더를 「언어 패치 가져오기」로 가져옵니다(가이드 5단계).")
-	if !hook {
-		fmt.Println(" 가져온 뒤에는 게임을 끄고 이 설치 프로그램을 한 번 더 실행하세요(대사 글꼴을 HD 한글로 바꿈).")
+	fmt.Println(" 메뉴는 처음부터 한국어로 나옵니다(메뉴 언어를 따로 고르지 않아도 됨).")
+	if imported == 0 {
+		fmt.Println(" 첫 실행 때 게임 안에서 KOR 폴더를 「언어 패치 가져오기」로 가져옵니다(가이드 5단계, 처음 한 번).")
+		if !hook {
+			fmt.Println(" 가져온 뒤에는 게임을 끄고 이 설치 프로그램을 한 번 더 실행하세요(대사 글꼴을 HD 한글로 바꿈).")
+		}
+	} else {
+		fmt.Println(" 한글패치는 이 PC의 게임에 이미 가져와 있습니다. 가이드 5단계는 건너뛰고 바로 실행하면 됩니다.")
 	}
 	fmt.Println(" XenoAtlas 공식 업데이트를 받아도 됩니다. 업데이트 뒤 이 실행 파일로 켜면 한국어판이 새 버전에 맞게 저절로 다시 만들어집니다.")
 }
