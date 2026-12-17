@@ -172,7 +172,7 @@ func findGame(args []string, self string) string {
 func checkBuild(game string, known []string) (string, string, bool) {
 	b, err := os.ReadFile(filepath.Join(game, "build_id.txt"))
 	if err != nil {
-		fail("build_id.txt 가 없습니다. 리눅스 전용판이면 XenoAtlas의 lay_pc_files.sh 를 먼저 실행하세요.")
+		fail("build_id.txt 파일이 없습니다. 리눅스 전용판이면 XenoAtlas의 lay_pc_files.sh를 먼저 실행하세요.")
 	}
 	first := strings.TrimSpace(strings.SplitN(string(b), "\n", 2)[0])
 	for _, k := range known {
@@ -569,7 +569,7 @@ func run() (code int) {
 		}
 		n := removeLive(game, loadUI().Live)
 		fmt.Printf("공식 업데이트 준비: 한국어판 그림 %d개를 치웠습니다. 이제 XenoAtlas 공식 업데이트를 적용하세요.\n", n)
-		fmt.Println("업데이트 뒤 한국어판 실행기로 켜면 새 버전에 맞게 다시 만들어집니다(스팀덱 프로톤은 이 설치 프로그램을 다시 실행).")
+		fmt.Println("업데이트 뒤 한국어판 실행기(스팀덱은 --wrap 시작 옵션)로 켜면 새 버전에 맞게 다시 만들어집니다.")
 		return 0
 	}
 	fmt.Println("==================================================")
@@ -577,7 +577,7 @@ func run() (code int) {
 	fmt.Println("==================================================")
 	game := findGame(args, self)
 	if game == "" {
-		fail("XenoAtlas 폴더를 찾지 못했습니다.\n  이 패치 폴더(XenoAtlas-Korean)를 XenoAtlas.exe 가 있는 폴더 안에 넣고 다시 실행하세요.\n  (압축 파일 안에서 바로 실행하면 안 됩니다. 먼저 압축을 푸세요.)")
+		fail("XenoAtlas 폴더를 찾지 못했습니다.\n  이 패치 폴더(XenoAtlas-Korean)를 XenoAtlas.exe가 있는 폴더 안에 넣고 다시 실행하세요.\n  (압축 파일 안에서 바로 실행하면 안 됩니다. 먼저 압축을 푸세요.)")
 	}
 	fmt.Println("XenoAtlas 폴더: " + game)
 	if uninstallFlag {

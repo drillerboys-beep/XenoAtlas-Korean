@@ -132,7 +132,7 @@ func launchPrep(game, self string, quiet bool) (code int) {
 	}
 	ui := loadUI()
 	if m.Source != "" && m.Source != pckSig(game) || !exists(filepath.Join(game, "XenoAtlas_ko.pck")) {
-		fmt.Println("XenoAtlas 가 새 버전으로 바뀌었습니다. 한국어판 파일을 새 버전에 맞게 다시 만듭니다(1분 안쪽)...")
+		fmt.Println("XenoAtlas가 새 버전으로 바뀌었습니다. 한국어판 파일을 새 버전에 맞게 다시 만듭니다(1분 안쪽)...")
 		fmt.Println()
 		ok := func() (ok bool) {
 			defer func() {
@@ -150,8 +150,8 @@ func launchPrep(game, self string, quiet bool) (code int) {
 		}()
 		if !ok {
 			fmt.Println()
-			fmt.Println("한국어판을 다시 만들지 못했습니다. 이번에는 원래 XenoAtlas 로 켭니다.")
-			fmt.Println("GitHub 에서 새 한국어 패치가 나왔는지 확인해 주세요: https://github.com/drillerboys-beep/XenoAtlas-Korean/releases")
+			fmt.Println("한국어판을 다시 만들지 못했습니다. 이번에는 원래 XenoAtlas로 켭니다.")
+			fmt.Println("GitHub에서 새 한국어 패치가 나왔는지 확인해 주세요: https://github.com/drillerboys-beep/XenoAtlas-Korean/releases")
 			removeLive(game, ui.Live)
 			return 2
 		}

@@ -81,7 +81,7 @@ func openPck(path string) (*pckFile, error) {
 func (p *pckFile) read(name string) ([]byte, error) {
 	e, ok := p.entries[name]
 	if !ok {
-		return nil, fmt.Errorf("XenoAtlas.pck 안에 %s 가 없습니다. 버전이 다릅니다", name)
+		return nil, fmt.Errorf("XenoAtlas.pck 안에 %s 파일이 없습니다. 버전이 다릅니다", name)
 	}
 	f, err := os.Open(p.path)
 	if err != nil {
