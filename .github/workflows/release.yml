@@ -58,8 +58,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release delete-asset "$REL_TAG" "XenoAtlas-Korean_${REL_TAG}.zip" -y --repo "$GITHUB_REPOSITORY" || true
+      - name: 릴리스 제목
+        if: env.REL_TAG != ''
+        run: echo "REL_NAME=제노기어스 아틀라스 한국어 패치 ${REL_TAG#v}" >> "$GITHUB_ENV"
       - uses: softprops/action-gh-release@v2
         if: env.REL_TAG != ''
         with:
           tag_name: ${{ env.REL_TAG }}
+          name: ${{ env.REL_NAME }}
+          body_path: release_notes/${{ env.REL_TAG }}.md
           files: XenoAtlas-Korean_*.zip
