@@ -483,7 +483,7 @@ func run() (code int) {
 	exe, _ := os.Executable()
 	self := filepath.Dir(exe)
 	args := os.Args[1:]
-	uninstallFlag, fontOnly, quiet, launch, after, beforeUpd := false, false, false, false, false, false
+	uninstallFlag, fontOnly, quiet, launch, after, beforeUpd, endingSync := false, false, false, false, false, false, false
 	for i, a := range args {
 		if a == "--wrap" {
 			// 스팀 시작 옵션: --wrap 뒤는 모두 실행할 명령. 끝나고 엔터를 기다리지 않는다
@@ -504,6 +504,8 @@ func run() (code int) {
 			after = true
 		case "--before-update":
 			beforeUpd = true
+		case "--ending-sync":
+			endingSync = true
 		}
 	}
 	if launch || after {
@@ -516,6 +518,25 @@ func run() (code int) {
 			return 0
 		}
 		return launchPrep(game, self, quiet)
+	}
+	if endingSync {
+		// 설치 정보가 없는 개인 묶음(리눅스 전용판 등)의 실행기에서 부름:
+		// 엔딩자막.txt 가 바뀌었으면 동영상 자막만 다시 쓴다(게임 파일은 건드리지 않음)
+		game := findGame(args, self)
+		if game == "" {
+			return 0
+		}
+		sumFile := filepath.Join(game, "movie_subtitles", "jp.json.엔딩자막")
+		_, sum := readEnding(game, true)
+		old, _ := os.ReadFile(sumFile)
+		if strings.TrimSpace(string(old)) == sum {
+			return 0
+		}
+		var sub subDoc
+		must(json.Unmarshal(subJSON, &sub))
+		installSubtitles(game, sub, quiet)
+		must(os.WriteFile(sumFile, []byte(sum+"\n"), 0o644))
+		return 0
 	}
 	if fontOnly {
 		// 1.1.x 실행기에서 부름: 가져온 한글패치의 대사 글꼴만 HD 한글로 (조용히, 실패해도 게임은 그대로 켜짐)
