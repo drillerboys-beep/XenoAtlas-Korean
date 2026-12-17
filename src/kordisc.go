@@ -233,14 +233,27 @@ func applyDelta(src string, d deltaSrc, dst string, sp discSpec, label string) e
 // makeKOR: KOR 폴더에 없는 한글패치 디스크를 만든다. 만든 디스크 수를 돌려준다.
 func makeKOR(game string) (made int) {
 	kor := filepath.Join(game, "KOR")
-	usaDirs := []string{filepath.Join(game, "Discs"), game}
+	// 북미판·한글패치 적용본을 찾을 곳: Discs·게임 폴더 먼저, 그다음 xdelta 를 찾는 곳들(위 폴더·받은 파일 폴더 등)
+	discDirs := append([]string{filepath.Join(game, "Discs"), game}, deltaDirs(game)...)
 	for i, sp := range discSpecs {
 		n := i + 1
 		if hasBinOfSize(kor, sp.korSize) || hasBinOfSize(filepath.Join(game, "KOR_mod"), sp.korSize) {
 			continue // 이미 있음 (맞는지는 디스크 확인에서 알려 줌)
 		}
 		label := fmt.Sprintf("CD%d", n)
-		usa := findDisc(usaDirs, sp.usaSize, sp.usaMD5)
+		dst := filepath.Join(kor, korBinName(n))
+		cue := filepath.Join(kor, strings.TrimSuffix(korBinName(n), ".bin")+".cue")
+		// 한글패치를 적용해 둔 디스크가 이미 다른 곳에 있으면 그것을 KOR 에 둔다(같은 드라이브면 하드 링크라 용량이 늘지 않음)
+		if have := findDisc(discDirs, sp.korSize, sp.korMD5); have != "" {
+			if err := os.MkdirAll(kor, 0o755); err == nil {
+				if err := copyDisc(have, dst, label, false); err == nil && os.WriteFile(cue, []byte(korCue(n)), 0o644) == nil {
+					fmt.Printf("      %s: 한글패치 적용본을 찾아 넣음 (%s) → %s  ✔\n", label, have, filepath.Join("KOR", korBinName(n)))
+					made++
+					continue
+				}
+			}
+		}
+		usa := findDisc(discDirs, sp.usaSize, sp.usaMD5)
 		if usa == "" {
 			fmt.Printf("      %s: Discs 폴더에 북미판 원본 %s bin 이 없어 한글패치 디스크를 만들지 못했습니다.\n", label, label)
 			continue
@@ -255,7 +268,6 @@ func makeKOR(game string) (made int) {
 			fmt.Printf("      %s: KOR 폴더를 만들지 못했습니다: %v\n", label, err)
 			continue
 		}
-		dst := filepath.Join(kor, korBinName(n))
 		ok := false
 		for _, d := range ds {
 			fmt.Printf("      %s: %s + %s\n", label, filepath.Base(usa), d.desc)
@@ -269,7 +281,6 @@ func makeKOR(game string) (made int) {
 		if !ok {
 			continue
 		}
-		cue := filepath.Join(kor, strings.TrimSuffix(korBinName(n), ".bin")+".cue")
 		if err := os.WriteFile(cue, []byte(korCue(n)), 0o644); err != nil {
 			fmt.Printf("      %s: cue 를 쓰지 못했습니다: %v\n", label, err)
 			continue

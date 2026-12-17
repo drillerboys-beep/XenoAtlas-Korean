@@ -408,12 +408,14 @@ func install(game, self string, rebuild bool) {
 
 	fmt.Println("[6/6] 게임에 한글패치 넣기 · 대사 글꼴(HD 한글)...")
 	dd := gameDataDir(game, false)
-	_, created, why := ensureKoreanMod(game, dd, orig, false)
+	id16, created, why := ensureKoreanMod(game, dd, orig, false)
 	if created {
 		m, _ := readMark(game)
 		m.AutoMods = append(m.AutoMods, dd)
 		writeMark(game, m)
-		fmt.Println("      한글패치를 넣었습니다 → " + filepath.Join(dd, "mods"))
+		fmt.Println("      한글패치를 넣었습니다 → " + filepath.Join(dd, "mods", id16))
+	} else if why == "" {
+		fmt.Println("      이미 들어 있음 → " + filepath.Join(dd, "mods", id16))
 	}
 	done, imported := applyDialogueFont(game, orig, true)
 	if imported > 0 {
@@ -435,8 +437,10 @@ func install(game, self string, rebuild bool) {
 		fmt.Println(" 이제 XenoAtlas 폴더의 " + launcherLinux + " 로 실행하세요.")
 	}
 	fmt.Println(" 메뉴는 처음부터 한국어로 나옵니다(메뉴 언어를 따로 고르지 않아도 됨).")
-	if imported > 0 {
+	if created {
 		fmt.Println(" 게임 대사 한글패치도 넣어 두었습니다. 첫 실행 때 언어 화면은 저절로 「한국어」가 골라집니다.")
+	} else if imported > 0 {
+		fmt.Println(" 게임 대사 한글패치는 이 PC의 게임에 이미 들어 있습니다(언어 「한국어」).")
 	} else {
 		fmt.Println(" 첫 실행 때 게임 안에서 KOR 폴더를 「언어 패치 가져오기」로 가져옵니다(가이드 「막힐 때」 참고, 처음 한 번).")
 		if !hook {
