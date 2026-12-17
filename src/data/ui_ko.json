@@ -7394,6 +7394,77 @@
 "i": 84,
 "sha": "3612dffc002919a9",
 "set": "dialogue_font_x8_ko_ui.png"
+},
+{
+"why": "quest_ko_spacing: 한글(일본어 칸) 글자 간격 12→11",
+"i": 120,
+"sha": "int:12",
+"retarget": {
+"tokens": [
+998
+],
+"int": 11
+}
+},
+{
+"why": "quest_ko_spacing: 띄어쓰기·쉼표 8→5",
+"splice": {
+"script_sha256": "3b0b2b8627e843c1caf76ed1a7d6476b4d887873bfa76aec27f75c1973985c03",
+"at": 1048,
+"toks": [
+{
+"like": 1054,
+"int": 5
+},
+{
+"like": 1049
+},
+{
+"like": 1050
+},
+{
+"like": 1051
+},
+{
+"like": 1052
+},
+{
+"like": 1053
+},
+{
+"like": 1054
+},
+{
+"like": 1055
+},
+{
+"like": 1056
+},
+{
+"like": 355
+},
+{
+"like": 1053
+},
+{
+"like": 1054,
+"int": 0
+},
+{
+"like": 59
+},
+{
+"like": 1054,
+"int": 2
+},
+{
+"like": 1055
+},
+{
+"like": 1059
+}
+]
+}
 }
 ],
 "scripts/autosave_mark.gdc": [

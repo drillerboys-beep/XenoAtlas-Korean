@@ -197,7 +197,7 @@ type retarget struct {
 }
 
 // splice: 원래 스크립트의 토큰 번호 At 앞에 토큰을 끼워 넣는다.
-// 끼워 넣는 토큰은 원래 스크립트의 토큰(Like)을 본떠 만들고, 문자열 상수(S)나 식별자(ID)만 바꾼다.
+// 끼워 넣는 토큰은 원래 스크립트의 토큰(Like)을 본떠 만들고, 문자열 상수(S)·정수 상수(Int)·식별자(ID)만 바꾼다.
 // LineCol 이 있으면 끼워 넣은 토큰이 새 줄이 되고, 그 줄의 들여쓰기는 토큰 LineCol 의 줄과 같다.
 // Script 는 원래 스크립트(.gdc) 전체의 SHA-256 — 토큰 번호가 맞는지 확인한다.
 type splice struct {
@@ -211,6 +211,7 @@ type spliceTok struct {
 	Like int     `json:"like"`
 	S    *string `json:"s"`
 	ID   *string `json:"id"`
+	Int  *int64  `json:"int"` // 정수 상수(본뜬 토큰도 상수여야 함)
 }
 
 func sha16(s string) string {
@@ -603,6 +604,11 @@ func gdcPatch(raw []byte, edits []uiEdit, hangul, name, build string, strict boo
 						return nil, 0, differ("토큰", st.Like)
 					}
 					t = tokLiteral | uint32(g.strConst(*st.S))<<8
+				case st.Int != nil:
+					if t&0x7f != tokLiteral {
+						return nil, 0, differ("토큰", st.Like)
+					}
+					t = tokLiteral | uint32(g.intConst(*st.Int))<<8
 				case st.ID != nil:
 					if t&0x7f != tokIdentifier {
 						return nil, 0, differ("토큰", st.Like)
