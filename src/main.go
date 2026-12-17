@@ -401,8 +401,13 @@ func install(game, self string, rebuild bool) {
 	}
 
 	fmt.Println("[5/6] 디스크 확인 (한글패치 디스크가 없으면 만들기)...")
-	fillDiscs(game)
-	makeKOR(game)
+	if dd := gameDataDir(game, false); dd != "" && exists(filepath.Join(dd, "mods", koModID(koDoc())[:16], "mod.json")) && !hasAnyBin(filepath.Join(game, "KOR")) {
+		// 한글패치가 이미 게임에 들어 있고 KOR 을 지운 PC: 디스크를 다시 만들 필요가 없다
+		fmt.Println("      한글패치가 이미 게임에 들어 있습니다. 디스크 파일은 없어도 됩니다.")
+	} else {
+		fillDiscs(game)
+		makeKOR(game)
+	}
 	checkDiscs(game)
 
 	fmt.Println("[6/6] 게임에 한글패치 넣기 · 대사 글꼴(HD 한글)...")
@@ -430,6 +435,8 @@ func install(game, self string, rebuild bool) {
 			fmt.Printf("      대사 글꼴 %d곳 HD 한글로 바꿈\n", done)
 		}
 		fmt.Println("      ✔")
+	} else if why != "" && mode == "windows" && runtime.GOOS != "windows" {
+		fmt.Println("      (스팀덱 Proton: 스팀에서 처음 켤 때 넣습니다)")
 	} else if why != "" {
 		fmt.Println("      넣지 못했습니다: " + why)
 	}
@@ -445,13 +452,19 @@ func install(game, self string, rebuild bool) {
 			run = launcherExeWin
 		}
 	}
-	fmt.Println(" 앞으로는 XenoAtlas 폴더의 「" + run + "」로 켜면 됩니다.")
+	if mode == "windows" && runtime.GOOS != "windows" {
+		fmt.Println(" 스팀덱(Proton): 스팀의 시작 옵션으로 켭니다(스팀덱_준비.sh 가 알려 주는 한 줄).")
+	} else {
+		fmt.Println(" 앞으로는 XenoAtlas 폴더의 「" + run + "」로 켜면 됩니다.")
+	}
 	if created {
 		fmt.Println(" 한글패치도 게임에 넣어 두었습니다. 첫 실행 때 언어 화면은 저절로 「한국어」로 넘어갑니다.")
+	} else if imported == 0 && mode == "windows" && runtime.GOOS != "windows" {
+		fmt.Println(" 한글패치는 스팀에서 처음 켤 때 저절로 게임에 들어갑니다(KOR 폴더가 있어야 함, 1분 안쪽).")
 	} else if imported == 0 {
 		fmt.Println(" ※ 한글패치를 게임에 넣지 못했습니다(위 [5/6]·[6/6] 줄 참고). 그 줄대로 파일을 두고 이 프로그램을 다시 실행하세요.")
 	}
-	fmt.Println(" XenoAtlas 업데이트는 게임 안에서 받으면 되고, 한국어판은 저절로 새 버전에 맞춰집니다.")
+	fmt.Println(" XenoAtlas 공식 업데이트는 그대로 받으면 됩니다. 한국어판은 저절로 새 버전에 맞춰집니다.")
 }
 
 // placeSelf: 이 프로그램의 사본을 게임 폴더에 둔다.
