@@ -9,7 +9,6 @@ package main
 // 또 공식 업데이트로 XenoAtlas.pck 가 바뀌면 다음 실행 때 한국어판 파일을 새 버전에 맞게 다시 만든다.
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,8 +17,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -48,6 +45,9 @@ type markInfo struct {
 
 // 스팀 시작 옵션(--wrap)으로 프로톤에서 윈도우판을 켜는 중인지
 var launchProton bool
+
+// 실행기(.exe 더블클릭)로 도는 중인지: 창을 열어 두지 않으므로 「이 창을 닫지 마세요」 안내를 하지 않는다
+var launcherExe bool
 
 func readMark(game string) (markInfo, bool) {
 	var m markInfo
@@ -205,7 +205,7 @@ func launchPrep(game, self string, quiet bool) (code int) {
 	}
 	applyDialogueFont(game, nil, true)
 	placeLive(game, ui.Live)
-	if !quiet {
+	if !quiet && !launcherExe {
 		fmt.Println("한국어판을 켭니다. 게임을 끄면 이 창은 저절로 닫힙니다(먼저 닫지 마세요).")
 	}
 	return 0
@@ -224,26 +224,8 @@ func afterGame(game string) {
 
 // koRunning: 한국어판 게임(XenoAtlas_ko)이 아직 돌고 있는지
 func koRunning() bool {
-	if runtime.GOOS == "windows" {
-		out, err := exec.Command("tasklist", "/FI", "IMAGENAME eq XenoAtlas_ko.exe", "/NH").Output()
-		return err == nil && bytes.Contains(bytes.ToLower(out), []byte("xenoatlas_ko.exe"))
-	}
-	ents, err := os.ReadDir("/proc")
-	if err != nil {
-		return false
-	}
-	me := strconv.Itoa(os.Getpid())
-	for _, e := range ents {
-		if e.Name() == me || e.Name()[0] < '0' || e.Name()[0] > '9' {
-			continue
-		}
-		b, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
-		if err != nil {
-			continue
-		}
-		// 첫 인자(실행 파일)만 본다: 스팀 reaper·프로톤처럼 명령줄에 게임 경로를 품은 부모 프로세스는 빼야 한다
-		argv0 := strings.ToLower(string(bytes.SplitN(b, []byte{0}, 2)[0]))
-		if strings.HasSuffix(argv0, "xenoatlas_ko.exe") || strings.HasSuffix(argv0, "xenoatlas_ko.x86_64") {
+	for _, p := range procList() {
+		if p.pid != os.Getpid() && (p.name == "xenoatlas_ko.exe" || p.name == "xenoatlas_ko.x86_64") {
 			return true
 		}
 	}
@@ -264,6 +246,7 @@ func wrapRun(game, self string, cmdline []string) int {
 		}
 	}
 	if game != "" {
+		go checkPatchUpdate(game) // 한국어 패치 새 버전 확인(하루 한 번, 실패해도 무시)
 		code = launchPrep(game, self, true)
 		// 첫 실행 언어 화면 답: 한국어 모드가 들어 있을 때만
 		id16 := koModID(koDoc())[:16]
@@ -291,6 +274,7 @@ func wrapRun(game, self string, cmdline []string) int {
 	err := c.Run()
 	if game != "" {
 		afterGame(game)
+		notifyPatchUpdate(game)
 	}
 	if ee, ok := err.(*exec.ExitError); ok {
 		return ee.ExitCode()
@@ -342,11 +326,17 @@ func winLauncher(rel string, hook bool, id16 string) string {
 	return b
 }
 
-func linuxLauncher(rel string, hook bool, id16 string) string {
+// 리눅스 실행기(.sh). play 면 게임 폴더에 둔 패치 프로그램 사본이 앞뒤 일을 모두 맡는다(윈도우 실행기와 같은 코드).
+// 그 사본을 쓸 수 없을 때(실행 권한이 빠짐 등)는 예전 방식으로 켠다.
+func linuxLauncher(rel string, hook bool, id16 string, play bool) string {
 	b := "#!/bin/bash\n# 제노기어스 아틀라스 한국어판 실행\n" +
 		"DIR=\"$(cd \"$(dirname \"$(readlink -f \"$0\")\")\" && pwd)\"\nexport ATLAS_CRASH_SEND=0\n" +
 		"export ATLAS_LOCALE=\"${ATLAS_LOCALE:-ko}\"\n" +
 		"[ -f \"$DIR/data/game/disc1.json\" ] && export ATLAS_DATA_DIR=\"$DIR/data\"\n"
+	if play {
+		b += "K=\"$DIR/" + koPatchLinux + "\"\n" +
+			"[ -x \"$K\" ] && exec \"$K\" --play \"$DIR\" --args \"$@\"\n"
+	}
 	ka := "KD=\"${ATLAS_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/XenoAtlas/data}\"\n" +
 		"KA=()\n[ -f \"$KD/mods/" + id16 + "/mod.json\" ] && KA=(-- \"" + firstRunAnswer(id16) + "\")\n"
 	if !hook {

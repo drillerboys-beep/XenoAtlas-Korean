@@ -16,14 +16,19 @@ import (
 	"image/png"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 )
 
-const patchVersion = "1.3.1"
+const patchVersion = "1.4.0"
 const markName = "한국어패치_설치정보.json"
-const launcherWin = "제노기어스 아틀라스 한국어판.bat"
+const launcherWin = "제노기어스 아틀라스 한국어판.bat"    // 예비(같은 일을 함)
+const launcherExeWin = "제노기어스 아틀라스 한국어판.exe" // 실행기: 이 프로그램의 사본
+const koPatchLinux = koStore + "/xenoatlas-ko-patch-linux"
+const koPatchWin = koStore + "/ko-patch.exe" // .bat 이 부르는 사본(영문 이름)
 const launcherLinux = "XenoAtlas_Korean.sh"
 
 //go:embed data/ui_ko.json
@@ -114,9 +119,15 @@ func ask(prompt string) string {
 		fmt.Println("(자동: 엔터)")
 		return ""
 	}
-	s, _ := in.ReadString('\n')
+	s, err := in.ReadString('\n')
+	if err != nil && s == "" {
+		askEOF = true // 입력을 받을 수 없음(창 없이 불렸거나 입력이 끊김): 물어서 정하는 일은 하지 않는다
+	}
 	return strings.TrimSpace(s)
 }
+
+// askEOF: 마지막 ask 가 답을 받지 못했는지
+var askEOF = false
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
@@ -138,29 +149,6 @@ func gameMode(dir string) string {
 		}
 		if exists(filepath.Join(dir, "XenoAtlas.x86_64")) {
 			return "linux"
-		}
-	}
-	return ""
-}
-
-func findGame(args []string, self string) string {
-	var cands []string
-	for _, a := range args {
-		if !strings.HasPrefix(a, "-") {
-			cands = append(cands, a)
-		}
-	}
-	d := self
-	for i := 0; i < 4; i++ {
-		cands = append(cands, d)
-		d = filepath.Dir(d)
-	}
-	if wd, err := os.Getwd(); err == nil {
-		cands = append(cands, wd, filepath.Dir(wd))
-	}
-	for _, c := range cands {
-		if abs, err := filepath.Abs(c); err == nil && gameMode(abs) != "" {
-			return abs
 		}
 	}
 	return ""
@@ -372,14 +360,23 @@ func install(game, self string, rebuild bool) {
 	files = append(files, caps...)
 	if mode == "windows" {
 		linkOrCopy(filepath.Join(game, "XenoAtlas.exe"), filepath.Join(game, "XenoAtlas_ko.exe"))
-		must(os.WriteFile(filepath.Join(game, launcherWin), []byte(winLauncher(rel, hook, koModID(koDoc())[:16])), 0o644))
+		// 실행기(.exe): 이 프로그램의 사본을 게임 폴더에 둔다. .bat(예비)도 그 사본을 부른다.
+		placed := placeSelf(game)
+		batRel, batHook := rel, hook
+		if hasString(placed, koPatchWin) {
+			batRel, batHook = koStore, true
+		}
+		must(os.WriteFile(filepath.Join(game, launcherWin), []byte(winLauncher(batRel, batHook, koModID(koDoc())[:16])), 0o644))
 		files = append(files, "XenoAtlas_ko.exe", launcherWin)
+		files = append(files, placed...)
 	} else {
 		exe := filepath.Join(game, "XenoAtlas_ko.x86_64")
 		linkOrCopy(filepath.Join(game, "XenoAtlas.x86_64"), exe)
 		os.Chmod(exe, 0o755)
-		must(os.WriteFile(filepath.Join(game, launcherLinux), []byte(linuxLauncher(rel, hook, koModID(koDoc())[:16])), 0o755))
+		placed := placeSelf(game)
+		must(os.WriteFile(filepath.Join(game, launcherLinux), []byte(linuxLauncher(rel, hook, koModID(koDoc())[:16], hasString(placed, koPatchLinux))), 0o755))
 		files = append(files, "XenoAtlas_ko.x86_64", launcherLinux)
+		files = append(files, placed...)
 	}
 	// 예전 판이 원래 이름 위에 덮어 두었던 그림(1.1.x 까지): 새 판은 쓰지 않으므로 치운다
 	removeLive(game, ui.Live)
@@ -397,12 +394,14 @@ func install(game, self string, rebuild bool) {
 		}
 	}
 	writeMark(game, markInfo{Patch: "XenoAtlas 한국어 패치", Version: patchVersion, Build: build, Source: pckSig(game), Files: files, Live: ui.Live, Ending: endingSum, AutoMods: prev.AutoMods, ModSeen: prev.ModSeen})
+	rememberGame(game)
 	fmt.Println("      ✔")
 	if rebuild {
 		return
 	}
 
 	fmt.Println("[5/6] 디스크 확인 (한글패치 디스크가 없으면 만들기)...")
+	fillDiscs(game)
 	makeKOR(game)
 	checkDiscs(game)
 
@@ -439,23 +438,98 @@ func install(game, self string, rebuild bool) {
 	fmt.Println("==================================================")
 	fmt.Println(" 설치가 끝났습니다.")
 	fmt.Println("==================================================")
+	run := launcherLinux
 	if mode == "windows" {
-		fmt.Println(" 이제 XenoAtlas 폴더의 「" + launcherWin + "」로 실행하세요.")
-	} else {
-		fmt.Println(" 이제 XenoAtlas 폴더의 " + launcherLinux + " 로 실행하세요.")
-	}
-	fmt.Println(" 메뉴는 처음부터 한국어로 나옵니다(메뉴 언어를 따로 고르지 않아도 됨).")
-	if created {
-		fmt.Println(" 게임 대사 한글패치도 넣어 두었습니다. 첫 실행 때 언어 화면은 저절로 「한국어」가 골라집니다.")
-	} else if imported > 0 {
-		fmt.Println(" 게임 대사 한글패치는 이 PC의 게임에 이미 들어 있습니다(언어 「한국어」).")
-	} else {
-		fmt.Println(" 첫 실행 때 게임 안에서 KOR 폴더를 「언어 패치 가져오기」로 가져옵니다(가이드 「막힐 때」 참고, 처음 한 번).")
-		if !hook {
-			fmt.Println(" 가져온 뒤에는 게임을 끄고 이 설치 프로그램을 한 번 더 실행하세요(대사 글꼴을 HD 한글로 바꿈).")
+		run = launcherWin
+		if exists(filepath.Join(game, launcherExeWin)) {
+			run = launcherExeWin
 		}
 	}
-	fmt.Println(" XenoAtlas 공식 업데이트를 받아도 됩니다. 업데이트 뒤 이 실행 파일로 켜면 한국어판이 새 버전에 맞게 저절로 다시 만들어집니다.")
+	fmt.Println(" 앞으로는 XenoAtlas 폴더의 「" + run + "」로 켜면 됩니다.")
+	if created {
+		fmt.Println(" 한글패치도 게임에 넣어 두었습니다. 첫 실행 때 언어 화면은 저절로 「한국어」로 넘어갑니다.")
+	} else if imported == 0 {
+		fmt.Println(" ※ 한글패치를 게임에 넣지 못했습니다(위 [5/6]·[6/6] 줄 참고). 그 줄대로 파일을 두고 이 프로그램을 다시 실행하세요.")
+	}
+	fmt.Println(" XenoAtlas 업데이트는 게임 안에서 받으면 되고, 한국어판은 저절로 새 버전에 맞춰집니다.")
+}
+
+// placeSelf: 이 프로그램의 사본을 게임 폴더에 둔다.
+//
+//	윈도우: 「제노기어스 아틀라스 한국어판.exe」(실행기)와 xenoatlas_ko\ko-patch.exe(.bat 이 부름)
+//	리눅스 전용판: xenoatlas_ko/xenoatlas-ko-patch-linux (XenoAtlas_Korean.sh 가 부름)
+//
+// 패치 폴더가 어디에 있든(지워도) 실행기가 혼자 돌게 하려는 것. 같은 드라이브면 하드 링크라 용량이 늘지 않는다.
+// 지금 돌고 있는 파일 자신은 건드리지 않는다. 돌려주는 값은 게임 폴더 기준 경로들.
+func placeSelf(game string) []string {
+	var targets []string
+	switch {
+	case gameMode(game) == "windows" && (runtime.GOOS == "windows" || os.Getenv("XA_PLACE_SELF") != ""):
+		targets = []string{koPatchWin, launcherExeWin}
+	case gameMode(game) == "linux" && runtime.GOOS == "linux":
+		targets = []string{koPatchLinux}
+	default:
+		// 리눅스 프로그램으로 윈도우판에 설치(스팀덱 Proton): PC에서 두었던 실행기가 있으면 목록에만 남긴다
+		var keep []string
+		for _, rel := range []string{koPatchWin, launcherExeWin} {
+			if exists(filepath.Join(game, filepath.FromSlash(rel))) {
+				keep = append(keep, rel)
+			}
+		}
+		return keep
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	me, err := os.Stat(exe)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, rel := range targets {
+		dst := filepath.Join(game, filepath.FromSlash(rel))
+		if st, err := os.Stat(dst); err == nil && os.SameFile(st, me) {
+			out = append(out, rel) // 이미 같은 파일(하드 링크이거나 지금 돌고 있는 그 파일)
+			continue
+		}
+		if os.MkdirAll(filepath.Dir(dst), 0o755) != nil {
+			continue
+		}
+		if exists(dst) && os.Remove(dst) != nil {
+			// 쓰는 중(실행기가 켜져 있음): 이름을 바꿔 비켜 두고 새로 둔다. 안 되면 예전 것을 그대로 쓴다
+			old := dst + ".old"
+			os.Remove(old)
+			if os.Rename(dst, old) != nil {
+				out = append(out, rel)
+				continue
+			}
+		}
+		if os.Link(exe, dst) != nil {
+			b, err := os.ReadFile(exe)
+			if err != nil || os.WriteFile(dst, b, 0o755) != nil {
+				continue
+			}
+		}
+		os.Chmod(dst, 0o755)
+		out = append(out, rel)
+	}
+	return out
+}
+
+// startLauncher: 설치가 끝난 뒤 실행기를 따로 켠다
+func startLauncher(game string) bool {
+	var c *exec.Cmd
+	if p := filepath.Join(game, launcherExeWin); gameMode(game) == "windows" && runtime.GOOS == "windows" && exists(p) {
+		c = exec.Command(p)
+	} else if p := filepath.Join(game, launcherLinux); gameMode(game) == "linux" && exists(p) {
+		c = exec.Command(p)
+	} else {
+		return false
+	}
+	c.Dir = game
+	detach(c)
+	return c.Start() == nil
 }
 
 func uninstall(game string) {
@@ -480,6 +554,8 @@ func uninstall(game string) {
 	if json.Unmarshal(uiJSON, &ui) == nil {
 		removeLive(game, ui.Live)
 	}
+	os.Remove(filepath.Join(game, launcherExeWin+".old"))
+	os.Remove(filepath.Join(game, "한국어패치_새버전_안내.txt"))
 	os.RemoveAll(filepath.Join(game, koStore))
 	restoreDialogueFont(game)
 	ms := filepath.Join(game, "movie_subtitles", "jp.json")
@@ -497,10 +573,13 @@ func uninstall(game string) {
 	}
 }
 
+// 끝에 「엔터를 누르면 닫힙니다」를 건너뛸 때(게임을 켜고 바로 닫는 경우)
+var skipPause = false
+
 func main() {
 	consoleSetup()
 	code := run()
-	if interactive() {
+	if interactive() && !skipPause {
 		fmt.Println()
 		ask("엔터를 누르면 창이 닫힙니다.")
 	}
@@ -510,11 +589,15 @@ func main() {
 func run() (code int) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Println()
+			msg := fmt.Sprintf("[오류] %v", r)
 			if s, ok := r.(stop); ok {
-				fmt.Println("[멈춤] " + s.msg)
+				msg = "[멈춤] " + s.msg
+			}
+			if hasConsole() {
+				fmt.Println()
+				fmt.Println(msg)
 			} else {
-				fmt.Printf("[오류] %v\n", r)
+				msgBox(msg, mbOK|mbIconWarn)
 			}
 			code = 1
 		}
@@ -522,11 +605,18 @@ func run() (code int) {
 	exe, _ := os.Executable()
 	self := filepath.Dir(exe)
 	args := os.Args[1:]
-	uninstallFlag, fontOnly, quiet, launch, after, beforeUpd, endingSync := false, false, false, false, false, false, false
+	uninstallFlag, fontOnly, quiet, launch, after, beforeUpd, endingSync, installFlag, play := false, false, false, false, false, false, false, false, false
+	var gameArgs []string
 	for i, a := range args {
+		if a == "--args" {
+			// --play 뒤에: 여기부터는 게임에 그대로 넘길 인자
+			gameArgs = append([]string(nil), args[i+1:]...)
+			args = args[:i]
+			break
+		}
 		if a == "--wrap" {
 			// 스팀 시작 옵션: --wrap 뒤는 모두 실행할 명령. 끝나고 엔터를 기다리지 않는다
-			os.Exit(wrapRun(findGame(nil, self), self, append([]string(nil), args[i+1:]...)))
+			os.Exit(wrapRun(findGameNear(nil, self), self, append([]string(nil), args[i+1:]...)))
 		}
 		switch a {
 		case "--uninstall":
@@ -545,10 +635,14 @@ func run() (code int) {
 			beforeUpd = true
 		case "--ending-sync":
 			endingSync = true
+		case "--install":
+			installFlag = true
+		case "--play":
+			play = true
 		}
 	}
 	if launch || after {
-		game := findGame(args, self)
+		game := findGameNear(args, self)
 		if game == "" {
 			return 0
 		}
@@ -561,7 +655,7 @@ func run() (code int) {
 	if endingSync {
 		// 설치 정보가 없는 개인 묶음(리눅스 전용판 등)의 실행기에서 부름:
 		// 엔딩자막.txt 가 바뀌었으면 동영상 자막만 다시 쓴다(게임 파일은 건드리지 않음)
-		game := findGame(args, self)
+		game := findGameNear(args, self)
 		if game == "" {
 			return 0
 		}
@@ -579,7 +673,7 @@ func run() (code int) {
 	}
 	if fontOnly {
 		// 1.1.x 실행기에서 부름: 가져온 한글패치의 대사 글꼴만 HD 한글로 (조용히, 실패해도 게임은 그대로 켜짐)
-		game := findGame(args, self)
+		game := findGameNear(args, self)
 		if game == "" {
 			return 0
 		}
@@ -591,6 +685,7 @@ func run() (code int) {
 	}
 	if beforeUpd {
 		// 직접 공식 업데이트(apply_update)를 돌리기 전에: 제자리에 놓인 한국어판 그림을 치운다
+		needConsole()
 		game := findGame(args, self)
 		if game == "" {
 			fail("XenoAtlas 폴더를 찾지 못했습니다.")
@@ -600,27 +695,76 @@ func run() (code int) {
 		fmt.Println("업데이트 뒤 한국어판 실행기(스팀덱은 --wrap 시작 옵션)로 켜면 새 버전에 맞게 다시 만들어집니다.")
 		return 0
 	}
+
+	// 실행기: 게임 폴더에 놓인 사본(「제노기어스 아틀라스 한국어판」)을 더블클릭했을 때. 설치돼 있으면 바로 게임을 켠다.
+	// 리눅스 실행기(XenoAtlas_Korean.sh)는 --play 로 부른다.
+	if !uninstallFlag && !installFlag {
+		g := ""
+		if play {
+			g = findGameNear(args, self)
+		} else if gameMode(self) != "" {
+			if m, ok := readMark(self); ok && m.Version == patchVersion {
+				g = self
+			}
+		}
+		if g != "" {
+			if _, ok := readMark(g); ok || !play {
+				launcherExe = true
+				skipPause = true
+				return playKorean(g, self, gameArgs)
+			}
+		}
+	}
+
+	// 설치 · 올리기 · 제거
+	needConsole()
 	fmt.Println("==================================================")
 	fmt.Println(" 제노기어스 아틀라스 한국어 패치 " + patchVersion)
 	fmt.Println("==================================================")
-	game := findGame(args, self)
+	game, declined := findGameAsk(args, self)
+	if declined {
+		fmt.Println("설치하지 않았습니다. 다른 곳에 설치하려면 이 XenoAtlas-Korean 폴더를 그 XenoAtlas 폴더 안에 넣고 다시 실행하세요.")
+		return 0
+	}
 	if game == "" {
-		fail("XenoAtlas 폴더를 찾지 못했습니다.\n  이 패치 폴더(XenoAtlas-Korean)를 XenoAtlas.exe가 있는 폴더 안에 넣고 다시 실행하세요.\n  (압축 파일 안에서 바로 실행하면 안 됩니다. 먼저 압축을 푸세요.)")
+		fail("XenoAtlas.exe 가 있는 폴더를 찾지 못했습니다.\n  → 이 XenoAtlas-Korean 폴더를 XenoAtlas.exe 가 있는 폴더 안에 넣고 다시 실행하세요.\n  (압축 파일 안에서 바로 실행하면 안 됩니다. 먼저 압축을 푸세요.)")
 	}
 	fmt.Println("XenoAtlas 폴더: " + game)
+	ko, orig := koExe(game)
+	if len(procsNamed(game, strings.ToLower(filepath.Base(ko))))+len(procsNamed(game, strings.ToLower(filepath.Base(orig)))) > 0 {
+		fail("게임이 켜져 있습니다. → 게임을 끄고 다시 실행하세요.")
+	}
 	if uninstallFlag {
 		uninstall(game)
 		return 0
 	}
-	if exists(filepath.Join(game, markName)) {
+	if m, ok := readMark(game); ok {
 		fmt.Println()
-		fmt.Println("이미 한국어 패치가 설치되어 있습니다.")
-		a := ask("  1 = 다시 설치,  2 = 제거  [엔터=1] : ")
-		if a == "2" {
-			uninstall(game)
-			return 0
+		if m.Version == patchVersion && !installFlag && !autoYes {
+			fmt.Println("이미 설치되어 있습니다(" + patchVersion + ").")
+			switch ask("  엔터 = 게임 켜기,  1 = 다시 설치,  2 = 제거 : ") {
+			case "2":
+				uninstall(game)
+				return 0
+			case "1":
+			default:
+				if startLauncher(game) {
+					skipPause = true
+					return 0
+				}
+				fmt.Println("실행기를 켜지 못했습니다. XenoAtlas 폴더의 한국어판 실행 파일로 켜세요.")
+				return 0
+			}
+		} else if m.Version != patchVersion {
+			fmt.Println("설치된 한국어 패치 " + m.Version + " → " + patchVersion + " 로 바꿉니다.")
 		}
 	}
 	install(game, self, false)
+	if !autoYes && (gameMode(game) == "windows" && runtime.GOOS == "windows" || gameMode(game) == "linux") {
+		fmt.Println()
+		if a := strings.ToLower(ask("지금 게임을 켤까요? [엔터=켜기 / N=닫기] : ")); a != "n" && startLauncher(game) {
+			skipPause = true
+		}
+	}
 	return 0
 }

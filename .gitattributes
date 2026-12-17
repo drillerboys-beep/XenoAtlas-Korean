@@ -4,3 +4,5 @@
 *.yml text eol=lf
 *.html text eol=lf
 *.txt -text
+*.bat -text
+*.sh text eol=lf

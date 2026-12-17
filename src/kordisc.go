@@ -246,6 +246,38 @@ func applyDelta(src string, d deltaSrc, dst string, sp discSpec, label string) (
 	return nil
 }
 
+// fillDiscs: Discs 폴더에 북미판 원본이 없는데 가까운 곳(게임 폴더·그 위 폴더·받은 파일 폴더)에 있으면 Discs 에 둔다.
+// 같은 드라이브면 하드 링크(용량이 늘지 않음), 아니면 복사. 원본 파일은 그대로 둔다.
+// 게임이 디스크를 이미 읽어 두었으면(첫 실행을 마친 PC) 하지 않는다.
+func fillDiscs(game string) {
+	if dd := gameDataDir(game, false); dd != "" && exists(filepath.Join(dd, "game", "disc1.json")) && exists(filepath.Join(dd, "game", "disc2.json")) {
+		return
+	}
+	discs := filepath.Join(game, "Discs")
+	dirs := append([]string{game}, deltaDirs(game)...)
+	for i, sp := range discSpecs {
+		n := i + 1
+		if hasBinOfSize(discs, sp.usaSize) {
+			continue
+		}
+		src := findDisc(dirs, sp.usaSize, sp.usaMD5)
+		if src == "" {
+			continue
+		}
+		name := fmt.Sprintf("Xenogears (USA) (Disc %d)", n)
+		label := fmt.Sprintf("CD%d", n)
+		if os.MkdirAll(discs, 0o755) != nil {
+			continue
+		}
+		if err := copyDisc(src, filepath.Join(discs, name+".bin"), label, false); err != nil {
+			fmt.Printf("      %s: 북미판을 Discs 폴더에 두지 못했습니다: %v\n", label, err)
+			continue
+		}
+		os.WriteFile(filepath.Join(discs, name+".cue"), []byte("FILE \""+name+".bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"), 0o644)
+		fmt.Printf("      %s: 북미판 원본을 찾아 Discs 폴더에 둠 (%s)  ✔\n", label, src)
+	}
+}
+
 // makeKOR: KOR 폴더에 없는 한글패치 디스크를 만든다. 만든 디스크 수를 돌려준다.
 func makeKOR(game string) (made int) {
 	kor := filepath.Join(game, "KOR")
@@ -275,14 +307,13 @@ func makeKOR(game string) (made int) {
 				fmt.Printf("      %s: Discs 폴더의 bin 가운데 북미판 표준 덤프와 같은 %s 디스크가 없어 한글패치를 자동으로 적용하지 못했습니다.\n", label, label)
 				fmt.Println("          (디스크를 다시 뜨거나, 가이드 「막힐 때」의 「한글패치를 직접 적용하고 싶음」을 따라 하세요)")
 			} else {
-				fmt.Printf("      %s: Discs 폴더에 북미판 원본 %s bin 이 없어 한글패치 디스크를 만들지 못했습니다.\n", label, label)
+				fmt.Printf("      %s: 북미판 원본 %s bin 파일을 찾지 못했습니다. → XenoAtlas 폴더 안 Discs 폴더에 넣고 다시 실행하세요.\n", label, label)
 			}
 			continue
 		}
 		ds := findDeltas(game, n)
 		if len(ds) == 0 {
-			fmt.Printf("      %s: 한글패치 파일(USA-KOR-CD%d.xdelta 또는 그것이 든 zip)을 찾지 못했습니다.\n", label, n)
-			fmt.Println("          한글패치 압축 파일을 XenoAtlas 폴더 안에 넣고 다시 실행하세요.")
+			fmt.Printf("      %s: 한글패치 파일(Xenogears.zip)을 찾지 못했습니다. → Xenogears.zip 을 XenoAtlas 폴더 안에 넣고 다시 실행하세요.\n", label)
 			continue
 		}
 		if err := os.MkdirAll(kor, 0o755); err != nil {
