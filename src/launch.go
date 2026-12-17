@@ -38,6 +38,7 @@ type markInfo struct {
 	Source  string     `json:"source_pck"` // 한국어판을 만들 때의 XenoAtlas.pck (크기:SHA-256)
 	Files   []string   `json:"files"`
 	Live    []liveFile `json:"live"`
+	Ending  string     `json:"ending_subs,omitempty"` // 엔딩자막.txt 의 SHA-256 (넣었을 때)
 }
 
 func readMark(game string) (markInfo, bool) {
@@ -157,6 +158,26 @@ func launchPrep(game, self string, quiet bool) (code int) {
 		}
 		fmt.Println()
 		fmt.Println("다시 만들었습니다.")
+	}
+	if _, sum := readEnding(game, true); sum != m.Ending {
+		// 엔딩자막.txt 를 새로 쓰거나 고쳤으면 동영상 자막만 다시 넣는다
+		if func() (ok bool) {
+			defer func() {
+				if r := recover(); r != nil {
+					fmt.Printf("엔딩 자막을 넣지 못했습니다: %v\n", r)
+					ok = false
+				}
+			}()
+			fmt.Println("엔딩자막.txt 가 바뀌어 동영상 자막을 다시 넣습니다...")
+			var sub subDoc
+			must(json.Unmarshal(subJSON, &sub))
+			m2, _ := readMark(game)
+			m2.Ending = installSubtitles(game, sub, false)
+			writeMark(game, m2)
+			return true
+		}() {
+			fmt.Println()
+		}
 	}
 	applyDialogueFont(game, nil, true)
 	placeLive(game, ui.Live)

@@ -7,7 +7,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"crypto/md5"
 	_ "embed"
 	"encoding/hex"
@@ -350,38 +349,7 @@ func install(game, self string, rebuild bool) {
 	fmt.Println("      ✔")
 
 	fmt.Println("[3/5] 동영상 한국어 자막 넣기...")
-	rs := sub.Render
-	maxCell := 0
-	for _, g := range sub.Glyphs {
-		if c := int(g[1].(float64)) - 16; c > maxCell {
-			maxCell = c
-		}
-	}
-	red := map[int]bool{}
-	for _, c := range rs.RedCells {
-		red[c] = true
-	}
-	sa := laAtlas(subAtlasPNG, "subtitles")
-	srows := (maxCell + rs.Cols) / rs.Cols
-	if sa.Bounds().Dy() < srows*rs.Cell[1] {
-		fail("내장 자막 글자 그림의 크기가 다릅니다.")
-	}
-	wImg := image.NewNRGBA(image.Rect(0, 0, rs.Cols*rs.Cell[0], srows*rs.Cell[1]))
-	for i := 0; i <= maxCell; i++ {
-		c := rs.White
-		if red[i] {
-			c = rs.Red
-		}
-		paintCell(wImg, sa, i, i, rs.Cols, rs.Cell[0], rs.Cell[1], c)
-	}
-	savePNG(filepath.Join(game, "godot", "data", "display", filepath.FromSlash(rs.Page)), wImg)
-	ms := filepath.Join(game, "movie_subtitles")
-	must(os.MkdirAll(ms, 0o755))
-	jpj := filepath.Join(ms, "jp.json")
-	if old, err := os.ReadFile(jpj); err == nil && !bytes.Contains(old, []byte("ko_render")) {
-		os.WriteFile(jpj+".원본", old, 0o644)
-	}
-	must(os.WriteFile(jpj, subJSON, 0o644))
+	endingSum := installSubtitles(game, sub, false)
 	fmt.Println("      ✔")
 
 	rel, rerr := filepath.Rel(game, self)
@@ -399,7 +367,7 @@ func install(game, self string, rebuild bool) {
 	}
 
 	fmt.Println("[5/5] 실행 파일 만들기...")
-	files := []string{"XenoAtlas_ko.pck", jp.Out, us.Out, "godot/data/display/" + rs.Page, "movie_subtitles/jp.json"}
+	files := []string{"XenoAtlas_ko.pck", jp.Out, us.Out, "godot/data/display/" + sub.Render.Page, "movie_subtitles/jp.json"}
 	files = append(files, caps...)
 	if mode == "windows" {
 		linkOrCopy(filepath.Join(game, "XenoAtlas.exe"), filepath.Join(game, "XenoAtlas_ko.exe"))
@@ -427,7 +395,7 @@ func install(game, self string, rebuild bool) {
 			}
 		}
 	}
-	writeMark(game, markInfo{Patch: "XenoAtlas 한국어 패치", Version: patchVersion, Build: build, Source: pckSig(game), Files: files, Live: ui.Live})
+	writeMark(game, markInfo{Patch: "XenoAtlas 한국어 패치", Version: patchVersion, Build: build, Source: pckSig(game), Files: files, Live: ui.Live, Ending: endingSum})
 	fmt.Println("      ✔")
 	if rebuild {
 		return
