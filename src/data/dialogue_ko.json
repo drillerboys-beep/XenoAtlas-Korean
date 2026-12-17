@@ -1,6 +1,6 @@
 {
 "format": "xenoatlas-ko-dialogue/1",
-"note": "한글패치 1.4를 「언어 패치 가져오기」로 가져올 때 게임이 만드는 대사 HD 글꼴(data/mods/<id>/dialogue_font_hd.page)을 다시 그리는 표. suite.cells: SUITE로 미리 그려 둔 칸(dialogue_suite_la.png, L=속색 비율·A=불투명도) — 한글 1437자와 영문·숫자·부호. hangul: 그 한글 칸의 글자(참고). jp_copy: XenoAtlas 일본어 HD 글꼴의 같은 칸을 그대로 쓰는 칸(가나·한자·버튼 기호 등). 나머지 칸은 원래 것을 둔다. 1바이트 칸 중 한글패치가 가나 자리에 넣은 이름용 한글 57자(간·굴·그·기…)도 hangul에 넣었고, 좁게 그린 칸(252)은 원래 것을 둔다. SUITE에 모양이 비어 있는 겍·렢·쩬·뭠은 같은 초·중성 음절과 같은 받침 음절의 조각을 이어 그렸다.",
+"note": "한글패치 1.4를 「언어 패치 가져오기」로 가져올 때 게임이 만드는 대사 HD 글꼴(data/mods/<id>/dialogue_font_hd.page)을 다시 그리는 표. suite.cells: SUITE로 미리 그려 둔 칸(dialogue_suite_la.png, L=속색 비율·A=불투명도) — 한글 1437자와 영문·숫자·부호. hangul: 그 한글 칸의 글자(참고). jp_copy: XenoAtlas 일본어 HD 글꼴의 같은 칸을 그대로 쓰는 칸(가나·한자·버튼 기호 등). 나머지 칸은 원래 것을 둔다. 1바이트 칸 중 한글패치가 가나 자리에 넣은 이름용 한글 57자(간·굴·그·기…)도 hangul에 넣었고, 좁게 그린 칸(252)은 원래 것을 둔다. 반각 칸 250의 「범」도 252의 「위」처럼 좁게 그렸다(1.4.0). SUITE에 모양이 비어 있는 겍·렢·쩬·뭠은 같은 초·중성 음절과 같은 받침 음절의 조각을 이어 그렸다.",
 "page": [
 2048,
 2912
@@ -1637,7 +1637,7 @@
 1785
 ],
 "suite": {
-"id": "suite-1.1.0",
+"id": "suite-1.4.0",
 "font": "SUITE Bold 2.040 (© 2023 SUNN, sun.fo/suite, SIL OFL 1.1)",
 "atlas": "dialogue_suite_la.png",
 "cells": [
