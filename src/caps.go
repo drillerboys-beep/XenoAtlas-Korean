@@ -264,7 +264,8 @@ func installPadCaps(game string, pck *pckFile) []string {
 			for k, c := range capsPSCells {
 				paintCellAt(img, at, k, len(capsPSCells), c, 32, v.cw, v.ch, colorPair{Core: [3]float64{238, 238, 238}, Ring: [3]float64{49, 32, 131}})
 			}
-			rel := "godot/data/display/hd_text/prompt_caps_" + v.tag + ".png"
+			// 엔진이 이 이름으로 읽으므로, 보관 폴더에 두고 실행하는 동안만 제자리에 놓는다(launch.go)
+			rel := koStore + "/prompt_caps_" + v.tag + ".png"
 			savePNG(filepath.Join(game, filepath.FromSlash(rel)), img)
 			written = append(written, rel)
 			break

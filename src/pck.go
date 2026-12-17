@@ -173,6 +173,20 @@ type uiEdit struct {
 	Append   string    `json:"append"`
 	Retarget *retarget `json:"retarget"`
 	Splice   *splice   `json:"splice"`
+	Builds   []string  `json:"builds"` // 비어 있으면 모든 빌드, 아니면 이 빌드들에만
+}
+
+// 편집을 이 빌드에 적용할지: 알려진 빌드면 Builds 를 따르고, 모르는 빌드면 모두 시도한다(내용으로 찾아 맞는 것만 들어감)
+func (e uiEdit) forBuild(build string, known bool) bool {
+	if len(e.Builds) == 0 || !known {
+		return true
+	}
+	for _, b := range e.Builds {
+		if b == build {
+			return true
+		}
+	}
+	return false
 }
 
 // retarget: 정수 상수 하나를 쓰는 여러 토큰 가운데 몇 개만 새 정수 상수를 보게 한다.
@@ -469,53 +483,100 @@ func (g *gdcFile) ident(name string) int {
 
 const tokIdentifier, tokLiteral = 2, 3
 
-func gdcPatch(raw []byte, edits []uiEdit, hangul, name string) ([]byte, error) {
+// gdcPatch: 스크립트 하나에 번역·수정을 넣는다.
+// 문자열 상수는 원래 문구의 해시(Sha)로 찾는다: 빌드가 바뀌어 상수 번호가 달라져도 같은 문구면 찾아 넣는다.
+// strict(이 패치가 확인한 빌드)면 하나라도 못 찾을 때 멈추고, 아니면(모르는 새 빌드) 못 찾은 것만 건너뛰고 수를 돌려준다.
+func gdcPatch(raw []byte, edits []uiEdit, hangul, name, build string, strict bool) ([]byte, int, error) {
 	g, err := gdcParse(raw, name)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	differ := func(what string, i int) error {
 		return fmt.Errorf("XenoAtlas 스크립트가 예상과 다릅니다: %s %s %d\n  XenoAtlas 버전이 다르거나 이미 다른 수정이 들어간 파일입니다", name, what, i)
 	}
+	skipped := 0
+	miss := func(err error) error {
+		if strict {
+			return err
+		}
+		skipped++
+		return nil
+	}
+	var bySha map[string]int
+	find := func(e uiEdit) int {
+		if e.I >= 0 && e.I < len(g.cStr) && g.cStr[e.I] != nil && sha16(*g.cStr[e.I]) == e.Sha {
+			return e.I
+		}
+		if bySha == nil {
+			bySha = map[string]int{}
+			for i, c := range g.cStr {
+				if c != nil {
+					bySha[sha16(*c)] = i
+				}
+			}
+		}
+		if i, ok := bySha[e.Sha]; ok {
+			return i
+		}
+		return -1
+	}
 	orig := append([][2]uint32(nil), g.toks...)
+	rawSha := sha256Hex(raw)
 	var splices []*splice
 	for _, e := range edits {
+		if !e.forBuild(build, strict) {
+			continue
+		}
 		switch {
 		case e.Splice != nil:
-			if sha256Hex(raw) != e.Splice.Script {
-				return nil, differ("스크립트", 0)
+			if rawSha != e.Splice.Script {
+				if err := miss(differ("스크립트", 0)); err != nil {
+					return nil, 0, err
+				}
+				continue
 			}
 			splices = append(splices, e.Splice)
 			continue
-		case e.I >= len(g.cRaw) || e.I < 0:
-			return nil, differ("상수", e.I)
 		case e.Retarget != nil:
-			if g.cInt[e.I] == nil || "int:"+strconv.FormatInt(*g.cInt[e.I], 10) != e.Sha {
-				return nil, differ("상수", e.I)
+			ok := e.I >= 0 && e.I < len(g.cRaw) && g.cInt[e.I] != nil && "int:"+strconv.FormatInt(*g.cInt[e.I], 10) == e.Sha
+			for _, t := range e.Retarget.Tokens {
+				if !ok || t < 0 || t >= len(g.toks) || g.toks[t][0]&0x7f != tokLiteral || int(g.toks[t][0]>>8) != e.I {
+					ok = false
+				}
+			}
+			if !ok {
+				if err := miss(differ("상수", e.I)); err != nil {
+					return nil, 0, err
+				}
+				continue
 			}
 			to := g.intConst(e.Retarget.Int)
 			for _, t := range e.Retarget.Tokens {
-				if t < 0 || t >= len(g.toks) || g.toks[t][0]&0x7f != tokLiteral || int(g.toks[t][0]>>8) != e.I {
-					return nil, differ("토큰", t)
-				}
 				g.toks[t][0] = tokLiteral | uint32(to)<<8
 			}
 			continue
 		}
-		if g.cStr[e.I] == nil || sha16(*g.cStr[e.I]) != e.Sha {
-			return nil, differ("상수", e.I)
+		i := find(e)
+		if i < 0 {
+			if err := miss(differ("상수", e.I)); err != nil {
+				return nil, 0, err
+			}
+			continue
 		}
 		switch {
 		case e.Set != nil:
-			g.cRaw[e.I] = encStr(*e.Set)
+			g.cRaw[i] = encStr(*e.Set)
 			v := *e.Set
-			g.cStr[e.I] = &v
+			g.cStr[i] = &v
 		case e.Append == "hangul_ksx1001":
-			v := *g.cStr[e.I] + hangul
-			g.cRaw[e.I] = encStr(v)
-			g.cStr[e.I] = &v
+			v := *g.cStr[i] + hangul
+			g.cRaw[i] = encStr(v)
+			g.cStr[i] = &v
 		default:
-			return nil, fmt.Errorf("알 수 없는 번역 항목: %s 상수 %d", name, e.I)
+			return nil, 0, fmt.Errorf("알 수 없는 번역 항목: %s 상수 %d", name, e.I)
+		}
+		if bySha != nil {
+			bySha = nil // 문구가 바뀌었으니 다음 찾기 때 다시 만든다
 		}
 	}
 	if len(splices) > 0 {
@@ -527,24 +588,24 @@ func gdcPatch(raw []byte, edits []uiEdit, hangul, name string) ([]byte, error) {
 		var jobs []job
 		for _, sp := range splices {
 			if sp.At <= 0 || sp.At >= len(orig) {
-				return nil, differ("토큰", sp.At)
+				return nil, 0, differ("토큰", sp.At)
 			}
 			line := orig[sp.At-1][1]
 			var nt [][2]uint32
 			for _, st := range sp.Toks {
 				if st.Like < 0 || st.Like >= len(orig) {
-					return nil, differ("토큰", st.Like)
+					return nil, 0, differ("토큰", st.Like)
 				}
 				t := orig[st.Like][0]
 				switch {
 				case st.S != nil:
 					if t&0x7f != tokLiteral {
-						return nil, differ("토큰", st.Like)
+						return nil, 0, differ("토큰", st.Like)
 					}
 					t = tokLiteral | uint32(g.strConst(*st.S))<<8
 				case st.ID != nil:
 					if t&0x7f != tokIdentifier {
-						return nil, differ("토큰", st.Like)
+						return nil, 0, differ("토큰", st.Like)
 					}
 					t = tokIdentifier | uint32(g.ident(*st.ID))<<8
 				}
@@ -571,7 +632,7 @@ func gdcPatch(raw []byte, edits []uiEdit, hangul, name string) ([]byte, error) {
 					}
 				}
 				if !found || nl == 0 {
-					return nil, differ("줄", at)
+					return nil, 0, differ("줄", at)
 				}
 				for i := range g.lines {
 					if g.lines[i][1] >= nl {
@@ -615,5 +676,5 @@ func gdcPatch(raw []byte, edits []uiEdit, hangul, name string) ([]byte, error) {
 			g.toks = append(g.toks[:at], append(jb.toks, g.toks[at:]...)...)
 		}
 	}
-	return g.bytes(), nil
+	return g.bytes(), skipped, nil
 }

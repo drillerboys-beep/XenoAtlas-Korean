@@ -1,0 +1,282 @@
+package main
+
+// 실행기(.bat / .sh / 스팀 시작 옵션)가 게임 앞뒤로 부르는 일
+//
+// XenoAtlas 공식 업데이트는 게임 폴더의 godot/... 아래에 「팩 안 이름과 같은 낱개 파일」이 있으면
+// 게임이 팩 대신 그 파일을 읽게 되므로 업데이트를 거부한다(아무것도 바꾸지 않음).
+// 그래서 한국어판이 원래 이름 그대로 써야 하는 그림(엔진이 이름을 정해 두고 읽는 패드 버튼 캡, 영문 글자판)은
+// xenoatlas_ko 폴더에 보관해 두었다가 한국어판을 실행하는 동안만 제자리에 놓고, 게임이 끝나면 치운다.
+// 또 공식 업데이트로 XenoAtlas.pck 가 바뀌면 다음 실행 때 한국어판 파일을 새 버전에 맞게 다시 만든다.
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const koStore = "xenoatlas_ko"
+
+type liveFile struct {
+	Store string `json:"store"`
+	Live  string `json:"live"`
+}
+
+type markInfo struct {
+	Patch   string     `json:"patch"`
+	Version string     `json:"version"`
+	Build   string     `json:"build"`
+	Source  string     `json:"source_pck"` // 한국어판을 만들 때의 XenoAtlas.pck (크기:SHA-256)
+	Files   []string   `json:"files"`
+	Live    []liveFile `json:"live"`
+}
+
+func readMark(game string) (markInfo, bool) {
+	var m markInfo
+	b, err := os.ReadFile(filepath.Join(game, markName))
+	if err != nil {
+		return m, false
+	}
+	if json.Unmarshal(b, &m) != nil {
+		return m, false
+	}
+	return m, true
+}
+
+func writeMark(game string, m markInfo) {
+	b, _ := json.MarshalIndent(m, "", " ")
+	must(os.WriteFile(filepath.Join(game, markName), b, 0o644))
+}
+
+func fileSha(p string) string {
+	f, err := os.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, _ := io.Copy(h, f)
+	return fmt.Sprintf("%d:%s", n, hex.EncodeToString(h.Sum(nil)))
+}
+
+func pckSig(game string) string { return fileSha(filepath.Join(game, "XenoAtlas.pck")) }
+
+// placeLive: 보관해 둔 그림을 제자리에 놓는다(같은 디스크면 하드 링크, 안 되면 복사)
+func placeLive(game string, live []liveFile) int {
+	n := 0
+	for _, l := range live {
+		src := filepath.Join(game, filepath.FromSlash(l.Store))
+		dst := filepath.Join(game, filepath.FromSlash(l.Live))
+		if !exists(src) {
+			continue
+		}
+		if fileSha(dst) == fileSha(src) {
+			n++
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			continue
+		}
+		os.Remove(dst)
+		if os.Link(src, dst) != nil {
+			b, err := os.ReadFile(src)
+			if err != nil || os.WriteFile(dst, b, 0o644) != nil {
+				continue
+			}
+		}
+		n++
+	}
+	return n
+}
+
+// removeLive: 제자리에 놓았던 그림을 치운다. 보관본과 내용이 같은 것만 지운다(다른 파일은 건드리지 않음).
+// 1.1.x 까지 원래 이름 위에 덮어 두었던 그림(패드 버튼 캡)도 한국어 패치가 만든 것이면 치운다.
+func removeLive(game string, live []liveFile) int {
+	n := 0
+	for _, l := range live {
+		dst := filepath.Join(game, filepath.FromSlash(l.Live))
+		if !exists(dst) {
+			continue
+		}
+		src := filepath.Join(game, filepath.FromSlash(l.Store))
+		if exists(src) && fileSha(dst) != fileSha(src) && !strings.Contains(l.Live, "prompt_caps_") {
+			continue
+		}
+		if os.Remove(dst) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+func loadUI() uiDoc {
+	var ui uiDoc
+	must(json.Unmarshal(uiJSON, &ui))
+	return ui
+}
+
+// launchPrep: 게임을 켜기 전에. 돌려주는 값 0 = 한국어판으로 켜도 됨, 2 = 한국어판을 쓸 수 없음(원래 게임으로).
+func launchPrep(game, self string, quiet bool) (code int) {
+	m, ok := readMark(game)
+	if !ok {
+		return 0 // 설치된 적 없음
+	}
+	ui := loadUI()
+	if m.Source != "" && m.Source != pckSig(game) || !exists(filepath.Join(game, "XenoAtlas_ko.pck")) {
+		fmt.Println("XenoAtlas 가 새 버전으로 바뀌었습니다. 한국어판 파일을 새 버전에 맞게 다시 만듭니다(1분 안쪽)...")
+		fmt.Println()
+		ok := func() (ok bool) {
+			defer func() {
+				if r := recover(); r != nil {
+					if s, isStop := r.(stop); isStop {
+						fmt.Println("[멈춤] " + s.msg)
+					} else {
+						fmt.Printf("[오류] %v\n", r)
+					}
+					ok = false
+				}
+			}()
+			install(game, self, true)
+			return true
+		}()
+		if !ok {
+			fmt.Println()
+			fmt.Println("한국어판을 다시 만들지 못했습니다. 이번에는 원래 XenoAtlas 로 켭니다.")
+			fmt.Println("GitHub 에서 새 한국어 패치가 나왔는지 확인해 주세요: https://github.com/drillerboys-beep/XenoAtlas-Korean/releases")
+			removeLive(game, ui.Live)
+			return 2
+		}
+		fmt.Println()
+		fmt.Println("다시 만들었습니다.")
+	}
+	applyDialogueFont(game, nil, true)
+	placeLive(game, ui.Live)
+	if !quiet {
+		fmt.Println("한국어판을 켭니다. 게임을 끄면 이 창은 저절로 닫힙니다(먼저 닫지 마세요).")
+	}
+	return 0
+}
+
+func afterGame(game string) {
+	if _, ok := readMark(game); !ok {
+		return
+	}
+	// 게임이 스스로 다시 켜진 경우(언어 바꾸기 등)에는 그 게임이 끝날 때까지 기다렸다가 치운다
+	for koRunning() {
+		time.Sleep(2 * time.Second)
+	}
+	removeLive(game, loadUI().Live)
+}
+
+// koRunning: 한국어판 게임(XenoAtlas_ko)이 아직 돌고 있는지
+func koRunning() bool {
+	if runtime.GOOS == "windows" {
+		out, err := exec.Command("tasklist", "/FI", "IMAGENAME eq XenoAtlas_ko.exe", "/NH").Output()
+		return err == nil && bytes.Contains(bytes.ToLower(out), []byte("xenoatlas_ko.exe"))
+	}
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		return false
+	}
+	me := strconv.Itoa(os.Getpid())
+	for _, e := range ents {
+		if e.Name() == me || e.Name()[0] < '0' || e.Name()[0] > '9' {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
+		if err != nil {
+			continue
+		}
+		// 첫 인자(실행 파일)만 본다: 스팀 reaper·프로톤처럼 명령줄에 게임 경로를 품은 부모 프로세스는 빼야 한다
+		argv0 := strings.ToLower(string(bytes.SplitN(b, []byte{0}, 2)[0]))
+		if strings.HasSuffix(argv0, "xenoatlas_ko.exe") || strings.HasSuffix(argv0, "xenoatlas_ko.x86_64") {
+			return true
+		}
+	}
+	return false
+}
+
+// wrapRun: 스팀 시작 옵션용.  xenoatlas-ko-patch-linux --wrap %command%
+// 게임 앞뒤 처리를 하고 그 사이에 스팀이 준 명령(프로톤 + XenoAtlas_ko.exe 등)을 그대로 실행한다.
+func wrapRun(game, self string, cmdline []string) int {
+	if len(cmdline) == 0 {
+		fmt.Printf("%s\n", "--wrap 뒤에 실행할 명령이 없습니다. 스팀 시작 옵션에  ... --wrap %command%  처럼 넣으세요.")
+		return 1
+	}
+	code := 0
+	if game != "" {
+		code = launchPrep(game, self, true)
+	}
+	if code == 2 {
+		// 한국어판을 쓸 수 없으면 같은 명령으로 원래 게임을 켠다
+		for i, a := range cmdline {
+			if strings.HasSuffix(a, "XenoAtlas_ko.exe") {
+				cmdline[i] = strings.TrimSuffix(a, "XenoAtlas_ko.exe") + "XenoAtlas.exe"
+			}
+			if strings.HasSuffix(a, "XenoAtlas_ko.x86_64") {
+				cmdline[i] = strings.TrimSuffix(a, "XenoAtlas_ko.x86_64") + "XenoAtlas.x86_64"
+			}
+		}
+	}
+	c := exec.Command(cmdline[0], cmdline[1:]...)
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	c.Env = append(os.Environ(), "ATLAS_CRASH_SEND=0")
+	err := c.Run()
+	if game != "" {
+		afterGame(game)
+	}
+	if ee, ok := err.(*exec.ExitError); ok {
+		return ee.ExitCode()
+	}
+	if err != nil {
+		fmt.Println(err)
+		return 1
+	}
+	return 0
+}
+
+// 윈도우 실행기(.bat). 경로에 괄호가 있어도 깨지지 않게 괄호 블록을 쓰지 않는다.
+func winLauncher(rel string, hook bool) string {
+	b := "@echo off\r\ncd /d \"%~dp0\"\r\nset \"ATLAS_CRASH_SEND=0\"\r\n" +
+		"if exist \"%~dp0data\\game\\disc1.json\" set \"ATLAS_DATA_DIR=%~dp0data\"\r\n"
+	if !hook {
+		return b + "start \"\" \"%~dp0XenoAtlas_ko.exe\"\r\n"
+	}
+	b += "set \"KO=\"\r\n" +
+		"for %%f in (\"%~dp0" + strings.ReplaceAll(rel, "/", "\\") + "\\*.exe\") do set \"KO=%%f\"\r\n" +
+		"if not defined KO goto run\r\n" +
+		"\"%KO%\" --launch --no-pause \"%~dp0.\"\r\n" +
+		"if errorlevel 2 goto original\r\n" +
+		":run\r\n" +
+		"start \"\" /wait \"%~dp0XenoAtlas_ko.exe\"\r\n" +
+		"if defined KO \"%KO%\" --after-game --quiet --no-pause \"%~dp0.\"\r\n" +
+		"exit /b\r\n" +
+		":original\r\n" +
+		"start \"\" \"%~dp0XenoAtlas.exe\"\r\n"
+	return b
+}
+
+func linuxLauncher(rel string, hook bool) string {
+	b := "#!/bin/bash\n# 제노기어스 아틀라스 한국어판 실행\n" +
+		"DIR=\"$(cd \"$(dirname \"$(readlink -f \"$0\")\")\" && pwd)\"\nexport ATLAS_CRASH_SEND=0\n" +
+		"[ -f \"$DIR/data/game/disc1.json\" ] && export ATLAS_DATA_DIR=\"$DIR/data\"\n"
+	if !hook {
+		return b + "exec \"$DIR/XenoAtlas_ko.x86_64\" \"$@\"\n"
+	}
+	b += "P=\"$DIR/" + filepath.ToSlash(rel) + "/xenoatlas-ko-patch-linux\"\n" +
+		"rc=0\n[ -x \"$P\" ] && { \"$P\" --launch --quiet --no-pause \"$DIR\" >/dev/null 2>&1; rc=$?; }\n" +
+		"[ \"$rc\" = 2 ] && exec \"$DIR/XenoAtlas.x86_64\" \"$@\"\n" +
+		"\"$DIR/XenoAtlas_ko.x86_64\" \"$@\"\nrc=$?\n" +
+		"[ -x \"$P\" ] && \"$P\" --after-game --quiet --no-pause \"$DIR\" >/dev/null 2>&1\n" +
+		"exit $rc\n"
+	return b
+}
