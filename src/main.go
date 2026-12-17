@@ -3,9 +3,9 @@ package main
 // 제노기어스 아틀라스(XenoAtlas) 한국어 패치 설치기
 // 사용자 PC의 XenoAtlas 파일만 읽어 한국어판 파일을 그 자리에서 만든다.
 // 이 프로그램에는 XenoAtlas·제노기어스 원작 파일이나 폰트 파일이 들어 있지 않다.
+// 한국어 글자는 SUITE 글꼴(SIL OFL 1.1)로 미리 그려 둔 그림을 쓴다.
 
 import (
-	"archive/zip"
 	"bufio"
 	"bytes"
 	"crypto/md5"
@@ -16,22 +16,14 @@ import (
 	"image"
 	"image/png"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
-	"time"
-
-	"golang.org/x/image/font/opentype"
-	"golang.org/x/image/font/sfnt"
 )
 
-const patchVersion = "1.0.1"
+const patchVersion = "1.1.0"
 const markName = "한국어패치_설치정보.json"
-const fontURL = "https://www.sebanggroup.com/download/SEBANG_GOTHIC_2.0_Regular.zip"
-const fontPage = "https://www.sebanggroup.com/client/ko/company/font"
 const launcherWin = "제노기어스 아틀라스 한국어판.bat"
 const launcherLinux = "XenoAtlas_Korean.sh"
 
@@ -40,6 +32,15 @@ var uiJSON []byte
 
 //go:embed data/subtitles_ko.json
 var subJSON []byte
+
+//go:embed data/ui_hangul_la.png
+var uiHangulPNG []byte
+
+//go:embed data/us_ascii_la.png
+var usASCIIPNG []byte
+
+//go:embed data/subtitles_ko_la.png
+var subAtlasPNG []byte
 
 var discMD5 = map[string]string{
 	"110ece1c6b0fdcd443df340fa7db30f4": "북미판 원본 CD1",
@@ -58,27 +59,31 @@ type uiDoc struct {
 	Files    map[string]struct {
 		ReplaceText string `json:"replace_text"`
 	} `json:"files"`
-	JPPage struct {
-		renderSpec
-		TexturePrefix string `json:"texture_prefix"`
-		Out           string `json:"out"`
-	} `json:"jp_page"`
+	JPPage pageSpec `json:"jp_page"`
+	USPage pageSpec `json:"us_page"`
+}
+
+// 메뉴 글꼴 페이지: pck 안 원래 텍스처를 바탕으로 SUITE 칸을 붙여 out 에 쓴다
+type pageSpec struct {
+	TexturePrefix string     `json:"texture_prefix"`
+	Out           string     `json:"out"`
+	Cell          [2]int     `json:"cell"`
+	Cols          int        `json:"cols"`
+	Core          [3]float64 `json:"core"`
+	RingRGB       [3]float64 `json:"ring_rgb"`
+	Cells         []int      `json:"cells"`
 }
 
 type subDoc struct {
 	Glyphs    map[string][2]any `json:"glyphs"`
 	RedSource map[string]string `json:"ko_red_source"`
 	Render    struct {
-		Page        string    `json:"page"`
-		Cell        [2]int    `json:"cell"`
-		Cols        int       `json:"cols"`
-		Em          int       `json:"em"`
-		Base        int       `json:"base"`
-		X0          int       `json:"x0"`
-		Ring        float64   `json:"ring"`
-		Supersample int       `json:"supersample"`
-		White       colorPair `json:"white"`
-		Red         colorPair `json:"red"`
+		Page     string    `json:"page"`
+		Cell     [2]int    `json:"cell"`
+		Cols     int       `json:"cols"`
+		White    colorPair `json:"white"`
+		Red      colorPair `json:"red"`
+		RedCells []int     `json:"red_cells"`
 	} `json:"ko_render"`
 }
 
@@ -172,124 +177,6 @@ func checkBuild(game, want string) string {
 	return first
 }
 
-func fontOK(path string) (*opentype.Font, bool) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, false
-	}
-	f, err := opentype.Parse(b)
-	if err != nil {
-		return nil, false
-	}
-	var buf sfnt.Buffer
-	fam, _ := f.Name(&buf, sfnt.NameIDFamily)
-	sub, _ := f.Name(&buf, sfnt.NameIDSubfamily)
-	if strings.Contains(strings.ToUpper(fam), "SEBANG GOTHIC 2.0") && strings.EqualFold(strings.TrimSpace(sub), "Regular") {
-		return f, true
-	}
-	return nil, false
-}
-
-func fontDirs(self string) []string {
-	dirs := []string{filepath.Join(self, "font")}
-	if runtime.GOOS == "windows" {
-		if la := os.Getenv("LOCALAPPDATA"); la != "" {
-			dirs = append(dirs, filepath.Join(la, "Microsoft", "Windows", "Fonts"))
-		}
-		w := os.Getenv("WINDIR")
-		if w == "" {
-			w = `C:\Windows`
-		}
-		dirs = append(dirs, filepath.Join(w, "Fonts"))
-	} else {
-		h, _ := os.UserHomeDir()
-		dirs = append(dirs, filepath.Join(h, ".local/share/fonts"), filepath.Join(h, ".fonts"), "/usr/share/fonts", "/usr/local/share/fonts")
-	}
-	return dirs
-}
-
-func findFont(self string) (*opentype.Font, string) {
-	var found []string
-	for _, d := range fontDirs(self) {
-		base := strings.Count(filepath.Clean(d), string(os.PathSeparator))
-		filepath.Walk(d, func(p string, info os.FileInfo, err error) error {
-			if err != nil {
-				return nil
-			}
-			if info.IsDir() {
-				if strings.Count(filepath.Clean(p), string(os.PathSeparator))-base > 4 {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			low := strings.ToLower(info.Name())
-			if (strings.HasSuffix(low, ".ttf") || strings.HasSuffix(low, ".otf")) && (strings.Contains(low, "sebang") || strings.Contains(info.Name(), "세방")) {
-				found = append(found, p)
-			}
-			return nil
-		})
-	}
-	sort.SliceStable(found, func(i, j int) bool {
-		return strings.HasSuffix(strings.ToLower(found[i]), ".ttf") && !strings.HasSuffix(strings.ToLower(found[j]), ".ttf")
-	})
-	for _, p := range found {
-		if f, ok := fontOK(p); ok {
-			return f, p
-		}
-	}
-	return nil, ""
-}
-
-func downloadFont(self string) (*opentype.Font, string) {
-	fmt.Println()
-	fmt.Println("세방고딕 2.0 Regular 글꼴이 없습니다.")
-	fmt.Println("세방그룹 공식 사이트에서 받아 이 패치의 font 폴더에 넣습니다(약 2.4MB).")
-	fmt.Println("  받는 곳: " + fontURL)
-	a := strings.ToLower(ask("받을까요? [Y=예 / N=아니오, 엔터=예] "))
-	if a == "n" || a == "no" || a == "아니오" {
-		fail("글꼴이 없어 멈춥니다.\n  1) %s 에서 Regular를 받아 압축을 풉니다.\n  2) 「세방고딕 2.0_Regular.ttf」를 이 패치의 font 폴더에 넣고 다시 실행하세요.", fontPage)
-	}
-	cl := &http.Client{Timeout: 120 * time.Second}
-	url := fontURL
-	if u := os.Getenv("XENO_KO_FONT_URL"); u != "" { // 시험용
-		url = u
-	}
-	resp, err := cl.Get(url)
-	if err != nil {
-		fail("글꼴을 받지 못했습니다(인터넷 연결 확인): %v\n  직접 받기: %s", err, fontPage)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		fail("글꼴을 받지 못했습니다(HTTP %d).\n  직접 받기: %s", resp.StatusCode, fontPage)
-	}
-	zb, err := io.ReadAll(resp.Body)
-	must(err)
-	zr, err := zip.NewReader(bytes.NewReader(zb), int64(len(zb)))
-	if err != nil {
-		fail("받은 글꼴 압축 파일을 열지 못했습니다: %v", err)
-	}
-	for _, zf := range zr.File {
-		if !strings.HasSuffix(strings.ToLower(zf.Name), "regular.ttf") || strings.Contains(strings.ToLower(zf.Name), "italic") {
-			continue
-		}
-		rc, err := zf.Open()
-		must(err)
-		data, err := io.ReadAll(rc)
-		rc.Close()
-		must(err)
-		dir := filepath.Join(self, "font")
-		must(os.MkdirAll(dir, 0o755))
-		p := filepath.Join(dir, "세방고딕 2.0_Regular.ttf")
-		must(os.WriteFile(p, data, 0o644))
-		if f, ok := fontOK(p); ok {
-			fmt.Println("  받았습니다: " + p)
-			return f, p
-		}
-	}
-	fail("받은 압축 파일에서 세방고딕 2.0 Regular TTF를 찾지 못했습니다.\n  직접 받기: %s", fontPage)
-	return nil, ""
-}
-
 // ---------------------------------------------------------------- 디스크 확인
 
 func md5File(p string) string {
@@ -366,11 +253,7 @@ func install(game, self string) {
 	mode := gameMode(game)
 
 	fmt.Println("빌드 확인: " + checkBuild(game, ui.Build) + "  ✔")
-	otf, fpath := findFont(self)
-	if otf == nil {
-		otf, fpath = downloadFont(self)
-	}
-	fmt.Println("글꼴: " + fpath + "  ✔")
+	fmt.Println("글꼴: SUITE (패치에 그려 둔 글자 그림)  ✔")
 	fmt.Println()
 
 	pck, err := openPck(filepath.Join(game, "XenoAtlas.pck"))
@@ -407,22 +290,9 @@ func install(game, self string) {
 	must(writePck(pck, filepath.Join(game, "XenoAtlas_ko.pck"), repl, order))
 	fmt.Printf("      %d개 수정 → XenoAtlas_ko.pck  ✔\n", len(order))
 
-	fmt.Println("[2/5] 메뉴 글꼴(한글 2350자) 만들기... 잠시 기다려 주세요")
+	fmt.Println("[2/5] 메뉴 글꼴(한글 2350자, 영문·숫자) 만들기...")
 	jp := ui.JPPage
-	var tex string
-	for _, k := range pck.order {
-		if strings.HasPrefix(k, jp.TexturePrefix) && strings.HasSuffix(k, ".ctex") {
-			tex = k
-			break
-		}
-	}
-	if tex == "" {
-		fail("XenoAtlas.pck 안에서 일본어 글꼴 텍스처를 찾지 못했습니다.")
-	}
-	tb, err := pck.read(tex)
-	must(err)
-	orig, err := ctexImage(tb)
-	must(err)
+	orig := pckTexture(pck, jp.TexturePrefix)
 	cw, chh, cols := jp.Cell[0], jp.Cell[1], jp.Cols
 	total := ui.OrderLen + len(hangul)
 	rows := (total + cols - 1) / cols
@@ -431,45 +301,49 @@ func install(game, self string) {
 		so := orig.PixOffset(0, y)
 		copy(page.Pix[page.PixOffset(0, y):page.PixOffset(0, y)+orig.Bounds().Dx()*4], orig.Pix[so:so+orig.Bounds().Dx()*4])
 	}
-	cells, err := renderCells(hangul, otf, cw, chh, jp.Em, jp.Base, jp.X0, jp.Ring, jp.Supersample, jp.Core, jp.RingRGB, cols)
-	must(err)
+	ha := laAtlas(uiHangulPNG, "ui")
+	if ha.Bounds().Dx() != cols*cw || ha.Bounds().Dy() < ((len(hangul)+cols-1)/cols)*chh {
+		fail("내장 메뉴 한글 그림의 크기가 다릅니다.")
+	}
 	for k := range hangul {
-		putCell(page, cells, k, ui.OrderLen+k, cols, cw, chh)
+		paintCell(page, ha, k, ui.OrderLen+k, cols, cw, chh, colorPair{Core: jp.Core, Ring: jp.RingRGB})
 	}
 	savePNG(filepath.Join(game, filepath.FromSlash(jp.Out)), page)
+	// 영문·숫자: 원래 영문 페이지(dialogue_font_x8.png)의 사본에 SUITE 칸을 붙인다. 원래 파일은 건드리지 않는다.
+	us := ui.USPage
+	usp := pckTexture(pck, us.TexturePrefix)
+	ua := laAtlas(usASCIIPNG, "us")
+	for k, c := range us.Cells {
+		paintCell(usp, ua, k, c, us.Cols, us.Cell[0], us.Cell[1], colorPair{Core: us.Core, Ring: us.RingRGB})
+	}
+	savePNG(filepath.Join(game, filepath.FromSlash(us.Out)), usp)
 	caps := installPadCaps(game, pck) // 패드 보기·메뉴 버튼 아이콘을 실제 모양으로
 	fmt.Println("      ✔")
 
 	fmt.Println("[3/5] 동영상 한국어 자막 넣기...")
 	rs := sub.Render
-	byCell := map[int]string{}
 	maxCell := 0
-	for ch, g := range sub.Glyphs {
-		code := int(g[1].(float64))
-		byCell[code-16] = ch
-		if code-16 > maxCell {
-			maxCell = code - 16
+	for _, g := range sub.Glyphs {
+		if c := int(g[1].(float64)) - 16; c > maxCell {
+			maxCell = c
 		}
 	}
-	white := make([]rune, maxCell+1)
-	red := make([]rune, maxCell+1)
-	for i := 0; i <= maxCell; i++ {
-		white[i], red[i] = ' ', ' '
-		ch := byCell[i]
-		if src, ok := sub.RedSource[ch]; ok {
-			red[i] = []rune(src)[0]
-		} else if ch != "" {
-			white[i] = []rune(ch)[0]
-		}
+	red := map[int]bool{}
+	for _, c := range rs.RedCells {
+		red[c] = true
 	}
-	wImg, err := renderCells(white, otf, rs.Cell[0], rs.Cell[1], rs.Em, rs.Base, rs.X0, rs.Ring, rs.Supersample, rs.White.Core, rs.White.Ring, rs.Cols)
-	must(err)
-	rImg, err := renderCells(red, otf, rs.Cell[0], rs.Cell[1], rs.Em, rs.Base, rs.X0, rs.Ring, rs.Supersample, rs.Red.Core, rs.Red.Ring, rs.Cols)
-	must(err)
+	sa := laAtlas(subAtlasPNG, "subtitles")
+	srows := (maxCell + rs.Cols) / rs.Cols
+	if sa.Bounds().Dy() < srows*rs.Cell[1] {
+		fail("내장 자막 글자 그림의 크기가 다릅니다.")
+	}
+	wImg := image.NewNRGBA(image.Rect(0, 0, rs.Cols*rs.Cell[0], srows*rs.Cell[1]))
 	for i := 0; i <= maxCell; i++ {
-		if red[i] != ' ' {
-			putCell(wImg, rImg, i, i, rs.Cols, rs.Cell[0], rs.Cell[1])
+		c := rs.White
+		if red[i] {
+			c = rs.Red
 		}
+		paintCell(wImg, sa, i, i, rs.Cols, rs.Cell[0], rs.Cell[1], c)
 	}
 	savePNG(filepath.Join(game, "godot", "data", "display", filepath.FromSlash(rs.Page)), wImg)
 	ms := filepath.Join(game, "movie_subtitles")
@@ -482,7 +356,7 @@ func install(game, self string) {
 	fmt.Println("      ✔")
 
 	fmt.Println("[4/5] 대사 글꼴(HD 한글) 바꾸기...")
-	if done, found := applyDialogueFont(game, otf, orig, false); found == 0 {
+	if done, found := applyDialogueFont(game, orig, false); found == 0 {
 		fmt.Println("      게임에서 아직 한글패치를 가져오지 않아 건너뜁니다.")
 		fmt.Println("      가져온 뒤(가이드 5단계)에는 실행할 때 자동으로 바뀝니다.")
 	} else {
@@ -490,7 +364,7 @@ func install(game, self string) {
 	}
 
 	fmt.Println("[5/5] 실행 파일 만들기...")
-	files := []string{"XenoAtlas_ko.pck", jp.Out, "godot/data/display/" + rs.Page, "movie_subtitles/jp.json"}
+	files := []string{"XenoAtlas_ko.pck", jp.Out, us.Out, "godot/data/display/" + rs.Page, "movie_subtitles/jp.json"}
 	files = append(files, caps...)
 	launcher := launcherWin
 	rel, rerr := filepath.Rel(game, self)
@@ -614,14 +488,7 @@ func run() (code int) {
 		if game == "" {
 			return 0
 		}
-		otf, _ := findFont(self)
-		if otf == nil {
-			if !quiet {
-				fmt.Println("세방고딕 글꼴을 찾지 못해 대사 글꼴을 바꾸지 않았습니다.")
-			}
-			return 0
-		}
-		done, found := applyDialogueFont(game, otf, nil, quiet)
+		done, found := applyDialogueFont(game, nil, quiet)
 		if !quiet {
 			fmt.Printf("대사 글꼴: 가져온 한글패치 %d곳 중 %d곳 바꿈\n", found, done)
 		}

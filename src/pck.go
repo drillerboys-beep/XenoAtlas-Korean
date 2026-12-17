@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/klauspost/compress/zstd"
@@ -165,10 +167,36 @@ var zdec, _ = zstd.NewReader(nil)
 var zenc, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedBestCompression))
 
 type uiEdit struct {
-	I      int     `json:"i"`
-	Sha    string  `json:"sha"`
-	Set    *string `json:"set"`
-	Append string  `json:"append"`
+	I        int       `json:"i"`
+	Sha      string    `json:"sha"`
+	Set      *string   `json:"set"`
+	Append   string    `json:"append"`
+	Retarget *retarget `json:"retarget"`
+	Splice   *splice   `json:"splice"`
+}
+
+// retarget: 정수 상수 하나를 쓰는 여러 토큰 가운데 몇 개만 새 정수 상수를 보게 한다.
+// (한 스크립트 안에서 같은 값의 상수는 하나로 묶여 있어 값을 바꾸면 모든 곳이 바뀌므로)
+type retarget struct {
+	Tokens []int `json:"tokens"`
+	Int    int64 `json:"int"`
+}
+
+// splice: 원래 스크립트의 토큰 번호 At 앞에 토큰을 끼워 넣는다.
+// 끼워 넣는 토큰은 원래 스크립트의 토큰(Like)을 본떠 만들고, 문자열 상수(S)나 식별자(ID)만 바꾼다.
+// LineCol 이 있으면 끼워 넣은 토큰이 새 줄이 되고, 그 줄의 들여쓰기는 토큰 LineCol 의 줄과 같다.
+// Script 는 원래 스크립트(.gdc) 전체의 SHA-256 — 토큰 번호가 맞는지 확인한다.
+type splice struct {
+	Script  string      `json:"script_sha256"`
+	At      int         `json:"at"`
+	LineCol *int        `json:"line_col_of"`
+	Toks    []spliceTok `json:"toks"`
+}
+
+type spliceTok struct {
+	Like int     `json:"like"`
+	S    *string `json:"s"`
+	ID   *string `json:"id"`
 }
 
 func sha16(s string) string {
@@ -210,6 +238,34 @@ func gdcVariant(b []byte, o int) (string, bool, int, error) {
 	return "", false, 0, fmt.Errorf("스크립트 상수 형식(%d)을 읽을 수 없습니다", ty)
 }
 
+// 정수 상수의 값 (아니면 ok=false)
+func gdcInt(b []byte, o int) (int64, bool) {
+	if o+8 > len(b) {
+		return 0, false
+	}
+	t := binary.LittleEndian.Uint32(b[o:])
+	if t&0xff != 2 {
+		return 0, false
+	}
+	if t>>16&1 != 0 {
+		return int64(binary.LittleEndian.Uint64(b[o+4:])), true
+	}
+	return int64(int32(binary.LittleEndian.Uint32(b[o+4:]))), true
+}
+
+func encInt(v int64) []byte {
+	if v >= -2147483648 && v <= 2147483647 {
+		out := make([]byte, 8)
+		binary.LittleEndian.PutUint32(out[0:], 2)
+		binary.LittleEndian.PutUint32(out[4:], uint32(int32(v)))
+		return out
+	}
+	out := make([]byte, 12)
+	binary.LittleEndian.PutUint32(out[0:], 2|1<<16)
+	binary.LittleEndian.PutUint64(out[4:], uint64(v))
+	return out
+}
+
 func encStr(s string) []byte {
 	b := []byte(s)
 	out := make([]byte, 8, 8+len(b)+4)
@@ -220,70 +276,346 @@ func encStr(s string) []byte {
 	return out
 }
 
-func gdcPatch(raw []byte, edits []uiEdit, hangul, name string) ([]byte, error) {
+// ---- .gdc 전체를 읽어 고친 뒤 다시 쓰기 (Godot 4.4 토큰 버퍼, 버전 100)
+
+type gdcFile struct {
+	ver        uint32
+	compressed bool
+	idRaw      [][]byte
+	ids        []string
+	cRaw       [][]byte
+	cStr       []*string
+	cInt       []*int64
+	lines      [][2]uint32
+	cols       [][2]uint32
+	toks       [][2]uint32 // (종류 | 번호<<8, 끝 줄)
+}
+
+func gdcParse(raw []byte, name string) (*gdcFile, error) {
 	if len(raw) < 12 || string(raw[:4]) != "GDSC" {
 		return nil, fmt.Errorf("스크립트 형식이 예상과 다릅니다: %s", name)
 	}
-	ver := binary.LittleEndian.Uint32(raw[4:])
+	g := &gdcFile{ver: binary.LittleEndian.Uint32(raw[4:])}
 	dsize := binary.LittleEndian.Uint32(raw[8:])
 	body := raw[12:]
 	if dsize != 0 {
+		g.compressed = true
 		var err error
 		body, err = zdec.DecodeAll(raw[12:], make([]byte, 0, dsize))
 		if err != nil || len(body) != int(dsize) {
 			return nil, fmt.Errorf("스크립트 압축을 풀지 못했습니다: %s", name)
 		}
 	}
+	short := fmt.Errorf("스크립트가 짧습니다: %s", name)
+	if len(body) < 20 {
+		return nil, short
+	}
 	ic := int(binary.LittleEndian.Uint32(body[0:]))
 	cc := int(binary.LittleEndian.Uint32(body[4:]))
+	lc := int(binary.LittleEndian.Uint32(body[8:]))
+	tc := int(binary.LittleEndian.Uint32(body[16:]))
 	o := 20
 	for i := 0; i < ic; i++ {
+		if o+4 > len(body) {
+			return nil, short
+		}
 		n := int(binary.LittleEndian.Uint32(body[o:]))
+		if o+4+4*n > len(body) {
+			return nil, short
+		}
+		rs := make([]rune, n)
+		for k := 0; k < n; k++ {
+			rs[k] = rune(binary.LittleEndian.Uint32(body[o+4+4*k:]) ^ 0xb6b6b6b6)
+		}
+		g.idRaw = append(g.idRaw, body[o:o+4+4*n])
+		g.ids = append(g.ids, string(rs))
 		o += 4 + 4*n
 	}
-	want := map[int]uiEdit{}
-	for _, e := range edits {
-		if e.I >= cc {
-			return nil, fmt.Errorf("스크립트 상수 개수가 예상과 다릅니다: %s", name)
-		}
-		want[e.I] = e
-	}
-	var nb bytes.Buffer
-	nb.Write(body[:o])
 	for i := 0; i < cc; i++ {
 		s := o
 		v, isStr, no, err := gdcVariant(body, o)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", name, err)
 		}
+		g.cRaw = append(g.cRaw, body[s:no])
+		if isStr {
+			vv := v
+			g.cStr = append(g.cStr, &vv)
+		} else {
+			g.cStr = append(g.cStr, nil)
+		}
+		if iv, ok := gdcInt(body, s); ok {
+			g.cInt = append(g.cInt, &iv)
+		} else {
+			g.cInt = append(g.cInt, nil)
+		}
 		o = no
-		e, ok := want[i]
-		if !ok {
-			nb.Write(body[s:o])
+	}
+	if o+16*lc > len(body) {
+		return nil, short
+	}
+	for i := 0; i < lc; i++ {
+		g.lines = append(g.lines, [2]uint32{binary.LittleEndian.Uint32(body[o+8*i:]), binary.LittleEndian.Uint32(body[o+8*i+4:])})
+	}
+	o += 8 * lc
+	for i := 0; i < lc; i++ {
+		g.cols = append(g.cols, [2]uint32{binary.LittleEndian.Uint32(body[o+8*i:]), binary.LittleEndian.Uint32(body[o+8*i+4:])})
+	}
+	o += 8 * lc
+	for k := 0; k < tc; k++ {
+		if o >= len(body) {
+			return nil, short
+		}
+		var t uint32
+		if body[o]&0x80 != 0 {
+			if o+4 > len(body) {
+				return nil, short
+			}
+			t = binary.LittleEndian.Uint32(body[o:]) &^ 0x80
+			o += 4
+		} else {
+			t = uint32(body[o])
+			o++
+		}
+		if o+4 > len(body) {
+			return nil, short
+		}
+		g.toks = append(g.toks, [2]uint32{t, binary.LittleEndian.Uint32(body[o:])})
+		o += 4
+	}
+	if o != len(body) {
+		return nil, fmt.Errorf("스크립트 끝이 맞지 않습니다: %s", name)
+	}
+	return g, nil
+}
+
+func (g *gdcFile) bytes() []byte {
+	var b bytes.Buffer
+	var u [4]byte
+	put := func(v uint32) { binary.LittleEndian.PutUint32(u[:], v); b.Write(u[:]) }
+	put(uint32(len(g.idRaw)))
+	put(uint32(len(g.cRaw)))
+	put(uint32(len(g.lines)))
+	put(0)
+	put(uint32(len(g.toks)))
+	for _, r := range g.idRaw {
+		b.Write(r)
+	}
+	for _, r := range g.cRaw {
+		b.Write(r)
+	}
+	for _, l := range g.lines {
+		put(l[0])
+		put(l[1])
+	}
+	for _, c := range g.cols {
+		put(c[0])
+		put(c[1])
+	}
+	for _, t := range g.toks {
+		if t[0] > 0x7f {
+			put(t[0] | 0x80)
+		} else {
+			b.WriteByte(byte(t[0]))
+		}
+		put(t[1])
+	}
+	body := b.Bytes()
+	out := make([]byte, 12)
+	copy(out, "GDSC")
+	binary.LittleEndian.PutUint32(out[4:], g.ver)
+	if g.compressed {
+		binary.LittleEndian.PutUint32(out[8:], uint32(len(body)))
+		return append(out, zenc.EncodeAll(body, nil)...)
+	}
+	return append(out, body...)
+}
+
+func (g *gdcFile) strConst(s string) int {
+	for i, v := range g.cStr {
+		if v != nil && *v == s {
+			return i
+		}
+	}
+	g.cRaw = append(g.cRaw, encStr(s))
+	vv := s
+	g.cStr = append(g.cStr, &vv)
+	g.cInt = append(g.cInt, nil)
+	return len(g.cRaw) - 1
+}
+
+func (g *gdcFile) intConst(v int64) int {
+	g.cRaw = append(g.cRaw, encInt(v))
+	g.cStr = append(g.cStr, nil)
+	vv := v
+	g.cInt = append(g.cInt, &vv)
+	return len(g.cRaw) - 1
+}
+
+func (g *gdcFile) ident(name string) int {
+	for i, v := range g.ids {
+		if v == name {
+			return i
+		}
+	}
+	rs := []rune(name)
+	r := make([]byte, 4+4*len(rs))
+	binary.LittleEndian.PutUint32(r, uint32(len(rs)))
+	for k, c := range rs {
+		binary.LittleEndian.PutUint32(r[4+4*k:], uint32(c)^0xb6b6b6b6)
+	}
+	g.idRaw = append(g.idRaw, r)
+	g.ids = append(g.ids, name)
+	return len(g.idRaw) - 1
+}
+
+const tokIdentifier, tokLiteral = 2, 3
+
+func gdcPatch(raw []byte, edits []uiEdit, hangul, name string) ([]byte, error) {
+	g, err := gdcParse(raw, name)
+	if err != nil {
+		return nil, err
+	}
+	differ := func(what string, i int) error {
+		return fmt.Errorf("XenoAtlas 스크립트가 예상과 다릅니다: %s %s %d\n  XenoAtlas 버전이 다르거나 이미 다른 수정이 들어간 파일입니다", name, what, i)
+	}
+	orig := append([][2]uint32(nil), g.toks...)
+	var splices []*splice
+	for _, e := range edits {
+		switch {
+		case e.Splice != nil:
+			if sha256Hex(raw) != e.Splice.Script {
+				return nil, differ("스크립트", 0)
+			}
+			splices = append(splices, e.Splice)
+			continue
+		case e.I >= len(g.cRaw) || e.I < 0:
+			return nil, differ("상수", e.I)
+		case e.Retarget != nil:
+			if g.cInt[e.I] == nil || "int:"+strconv.FormatInt(*g.cInt[e.I], 10) != e.Sha {
+				return nil, differ("상수", e.I)
+			}
+			to := g.intConst(e.Retarget.Int)
+			for _, t := range e.Retarget.Tokens {
+				if t < 0 || t >= len(g.toks) || g.toks[t][0]&0x7f != tokLiteral || int(g.toks[t][0]>>8) != e.I {
+					return nil, differ("토큰", t)
+				}
+				g.toks[t][0] = tokLiteral | uint32(to)<<8
+			}
 			continue
 		}
-		if !isStr || sha16(v) != e.Sha {
-			return nil, fmt.Errorf("XenoAtlas 스크립트가 예상과 다릅니다: %s 상수 %d\n  XenoAtlas 버전이 다르거나 이미 다른 수정이 들어간 파일입니다", name, i)
+		if g.cStr[e.I] == nil || sha16(*g.cStr[e.I]) != e.Sha {
+			return nil, differ("상수", e.I)
 		}
 		switch {
 		case e.Set != nil:
-			nb.Write(encStr(*e.Set))
+			g.cRaw[e.I] = encStr(*e.Set)
+			v := *e.Set
+			g.cStr[e.I] = &v
 		case e.Append == "hangul_ksx1001":
-			nb.Write(encStr(v + hangul))
+			v := *g.cStr[e.I] + hangul
+			g.cRaw[e.I] = encStr(v)
+			g.cStr[e.I] = &v
 		default:
-			return nil, fmt.Errorf("알 수 없는 번역 항목: %s 상수 %d", name, i)
+			return nil, fmt.Errorf("알 수 없는 번역 항목: %s 상수 %d", name, e.I)
 		}
 	}
-	nb.Write(body[o:])
-	nbody := nb.Bytes()
-	out := make([]byte, 12)
-	copy(out, "GDSC")
-	binary.LittleEndian.PutUint32(out[4:], ver)
-	if dsize != 0 {
-		binary.LittleEndian.PutUint32(out[8:], uint32(len(nbody)))
-		out = append(out, zenc.EncodeAll(nbody, nil)...)
-	} else {
-		out = append(out, nbody...)
+	if len(splices) > 0 {
+		// 넣을 토큰을 먼저 모두 만든다 (원래 토큰 번호 기준)
+		type job struct {
+			sp   *splice
+			toks [][2]uint32
+		}
+		var jobs []job
+		for _, sp := range splices {
+			if sp.At <= 0 || sp.At >= len(orig) {
+				return nil, differ("토큰", sp.At)
+			}
+			line := orig[sp.At-1][1]
+			var nt [][2]uint32
+			for _, st := range sp.Toks {
+				if st.Like < 0 || st.Like >= len(orig) {
+					return nil, differ("토큰", st.Like)
+				}
+				t := orig[st.Like][0]
+				switch {
+				case st.S != nil:
+					if t&0x7f != tokLiteral {
+						return nil, differ("토큰", st.Like)
+					}
+					t = tokLiteral | uint32(g.strConst(*st.S))<<8
+				case st.ID != nil:
+					if t&0x7f != tokIdentifier {
+						return nil, differ("토큰", st.Like)
+					}
+					t = tokIdentifier | uint32(g.ident(*st.ID))<<8
+				}
+				nt = append(nt, [2]uint32{t, line})
+			}
+			jobs = append(jobs, job{sp, nt})
+		}
+		sort.Slice(jobs, func(a, b int) bool { return jobs[a].sp.At > jobs[b].sp.At })
+		for _, jb := range jobs {
+			at, k := jb.sp.At, len(jb.toks)
+			if jb.sp.LineCol != nil {
+				// 새 줄: 다음 줄 번호부터 하나씩 민다
+				var col uint32
+				found := false
+				for _, c := range g.cols {
+					if int(c[0]) == *jb.sp.LineCol {
+						col, found = c[1], true
+					}
+				}
+				var nl uint32
+				for _, l := range g.lines {
+					if int(l[0]) == at {
+						nl = l[1]
+					}
+				}
+				if !found || nl == 0 {
+					return nil, differ("줄", at)
+				}
+				for i := range g.lines {
+					if g.lines[i][1] >= nl {
+						g.lines[i][1]++
+					}
+				}
+				for i := range g.toks {
+					if g.toks[i][1] >= nl {
+						g.toks[i][1]++
+					}
+				}
+				for i := range jb.toks {
+					jb.toks[i][1] = nl
+				}
+				for i := range g.lines {
+					if int(g.lines[i][0]) >= at {
+						g.lines[i][0] += uint32(k)
+					}
+				}
+				for i := range g.cols {
+					if int(g.cols[i][0]) >= at {
+						g.cols[i][0] += uint32(k)
+					}
+				}
+				g.lines = append(g.lines, [2]uint32{uint32(at), nl})
+				g.cols = append(g.cols, [2]uint32{uint32(at), col})
+				sort.Slice(g.lines, func(a, b int) bool { return g.lines[a][0] < g.lines[b][0] })
+				sort.Slice(g.cols, func(a, b int) bool { return g.cols[a][0] < g.cols[b][0] })
+			} else {
+				for i := range g.lines {
+					if int(g.lines[i][0]) >= at {
+						g.lines[i][0] += uint32(k)
+					}
+				}
+				for i := range g.cols {
+					if int(g.cols[i][0]) >= at {
+						g.cols[i][0] += uint32(k)
+					}
+				}
+			}
+			g.toks = append(g.toks[:at], append(jb.toks, g.toks[at:]...)...)
+		}
 	}
-	return out, nil
+	return g.bytes(), nil
 }

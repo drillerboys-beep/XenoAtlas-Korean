@@ -1,7 +1,7 @@
 {
  "schema": "ATLAS_MOVIE_SUBTITLES_V1",
  "tag": "jp",
- "note": "제노기어스 아틀라스용 한국어 동영상 자막. 자막 문구는 제노기어스 한글패치(패치 제작 총괄 기그그그 님, https://blog.naver.com/hyunjun0803jun/224086745609)의 동영상 자막을 그대로 옮긴 것입니다. 엔딩 노래 부분은 넣지 않았습니다. 글자 그림(hd_text/dialogue_font_x8_ko.png)은 패처가 사용자 PC의 세방고딕으로 만듭니다. U+E000~ 글자는 인트로 빨간 자막 칸입니다.",
+ "note": "제노기어스 아틀라스용 한국어 동영상 자막. 자막 문구는 제노기어스 한글패치(패치 제작 총괄 기그그그 님, https://blog.naver.com/hyunjun0803jun/224086745609)의 동영상 자막을 그대로 옮긴 것입니다. 엔딩 노래 부분은 넣지 않았습니다. 글자 그림(hd_text/dialogue_font_x8_ko.png)은 SUITE 글꼴로 미리 그려 둔 것을 패처가 씁니다. U+E000~ 글자는 인트로 빨간 자막 칸입니다.",
  "glyphs": {
   "!": [
    "ko",
@@ -2983,18 +2983,12 @@
  },
  "ko_render": {
   "page": "hd_text/dialogue_font_x8_ko.png",
-  "font": "세방고딕 2.0 Regular",
+  "font": "SUITE Bold 2.040 (© 2023 SUNN, sun.fo/suite, SIL OFL 1.1)",
   "cell": [
    128,
    104
   ],
   "cols": 32,
-  "em": 84,
-  "base": 80,
-  "x0": 8,
-  "ring": 1.0,
-  "texel": 8,
-  "supersample": 2,
   "white": {
    "core": [
     238,
@@ -3019,6 +3013,29 @@
     0
    ],
    "why": "인트로 빨간 자막 - 한글패치 원본 자막 스타일1 색"
-  }
+  },
+  "atlas": "subtitles_ko_la.png",
+  "red_cells": [
+   340,
+   341,
+   342,
+   343,
+   344,
+   345,
+   346,
+   347,
+   348,
+   349,
+   350,
+   351,
+   352,
+   353,
+   354,
+   355,
+   356,
+   357,
+   358,
+   359
+  ]
  }
 }

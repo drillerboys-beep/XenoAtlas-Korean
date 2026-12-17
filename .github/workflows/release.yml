@@ -27,13 +27,14 @@ jobs:
         env:
           CGO_ENABLED: '0'
         run: |
-          mkdir -p ../dist/XenoAtlas-Korean/font
+          mkdir -p ../dist/XenoAtlas-Korean/licenses ../dist/XenoAtlas-Korean/스팀덱_조작템플릿
           GOOS=windows GOARCH=amd64 go build -trimpath -o "../dist/XenoAtlas-Korean/한국어 패치 설치.exe" .
           GOOS=linux GOARCH=amd64 go build -trimpath -o ../dist/XenoAtlas-Korean/xenoatlas-ko-patch-linux .
       - name: 묶기
         run: |
           cp "설치 가이드.html" LICENSE dist/XenoAtlas-Korean/
-          cp font/*.txt dist/XenoAtlas-Korean/font/
+          cp licenses/*.txt dist/XenoAtlas-Korean/licenses/
+          cp steaminput/* dist/XenoAtlas-Korean/스팀덱_조작템플릿/
           # 한글 파일 이름이 윈도우 탐색기에서 깨지지 않도록 UTF-8 표시를 넣어 묶습니다
           python3 - <<'PY'
           import os, zipfile
@@ -45,7 +46,7 @@ jobs:
                       arc = os.path.relpath(p, "dist")
                       zi = zipfile.ZipInfo.from_file(p, arc)
                       zi.compress_type = zipfile.ZIP_DEFLATED
-                      mode = 0o755 if f == "xenoatlas-ko-patch-linux" else 0o644
+                      mode = 0o755 if f in ("xenoatlas-ko-patch-linux", "설치.sh") else 0o644
                       zi.external_attr = (0o100000 | mode) << 16
                       with open(p, "rb") as fh:
                           z.writestr(zi, fh.read())

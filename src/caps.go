@@ -4,6 +4,7 @@ package main
 // 그려 알아보기 어렵다. 같은 모양의 알(ST 칸)을 바탕으로 실제 버튼 모양(겹친 네모, 가로줄 셋)을 그린다.
 
 import (
+	_ "embed"
 	"image"
 	"math"
 	"path/filepath"
@@ -11,6 +12,15 @@ import (
 )
 
 const capST, capVW, capMN = 86, 87, 88
+
+//go:embed data/caps_ps_x8_la.png
+var capsPSx8 []byte
+
+//go:embed data/caps_ps_x4_la.png
+var capsPSx4 []byte
+
+// PS 기호 캡(ps_circle·ps_square·ps_triangle·ps_cross): 대사 글꼴의 도트를 키운 모양 대신 매끈한 선으로 미리 그린 칸
+var capsPSCells = []int{95, 96, 97, 98}
 
 // 알의 흰 테두리 안쪽(글자 자리)을 찾는다
 func capInner(img *image.NRGBA, x0, y0, cw, ch int) []bool {
@@ -246,6 +256,14 @@ func installPadCaps(game string, pck *pckFile) []string {
 				break
 			}
 			redrawPadCaps(img, v.cw, v.ch)
+			src := capsPSx8
+			if v.tag == "x4" {
+				src = capsPSx4
+			}
+			at := laAtlas(src, "caps_ps_"+v.tag)
+			for k, c := range capsPSCells {
+				paintCellAt(img, at, k, len(capsPSCells), c, 32, v.cw, v.ch, colorPair{Core: [3]float64{238, 238, 238}, Ring: [3]float64{49, 32, 131}})
+			}
 			rel := "godot/data/display/hd_text/prompt_caps_" + v.tag + ".png"
 			savePNG(filepath.Join(game, filepath.FromSlash(rel)), img)
 			written = append(written, rel)
