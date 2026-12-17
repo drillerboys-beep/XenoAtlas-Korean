@@ -51,6 +51,19 @@ func gameDataDir(game string, proton bool) string {
 		return filepath.Join(game, "data")
 	}
 	if d := os.Getenv("ATLAS_DATA_DIR"); d != "" {
+		if runtime.GOOS != "windows" && len(d) > 2 && d[1] == ':' {
+			// 프로톤용 윈도우 경로(스팀 시작 옵션에 ATLAS_DATA_DIR=Z:/home/deck/... 처럼 넣은 것)
+			rest := strings.ReplaceAll(d[2:], "\\", "/")
+			switch d[0] {
+			case 'Z', 'z':
+				return filepath.Clean(rest)
+			case 'C', 'c':
+				if p := os.Getenv("STEAM_COMPAT_DATA_PATH"); p != "" {
+					return filepath.Join(p, "pfx", "drive_c", filepath.Clean(rest))
+				}
+			}
+			return ""
+		}
 		return d
 	}
 	if runtime.GOOS == "windows" {
@@ -207,6 +220,16 @@ func setSettings(path string, kv [][2]string) error {
 		}
 	}
 	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+}
+
+// selectKoreanIfNeverChosen: 설정에 언어는 정해져 있는데 모드를 고른 적이 한 번도 없으면(mod 줄이 아예 없음) 한국어 모드를 고른다.
+// 옵션에서 모드를 끈 경우(mod 줄이 비어 있음)나 다른 모드를 고른 경우는 건드리지 않는다.
+func selectKoreanIfNeverChosen(dd, id16 string) bool {
+	st := filepath.Join(dd, "cards", "settings.txt")
+	if !settingsHas(st, "language") || settingsHas(st, "mod") {
+		return false
+	}
+	return setSettings(st, [][2]string{{"language", "us"}, {"language_ready", "us"}, {"mod", id16}}) == nil
 }
 
 func settingsHas(path, key string) bool {

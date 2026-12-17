@@ -41,6 +41,9 @@ type markInfo struct {
 	Ending  string     `json:"ending_subs,omitempty"` // 엔딩자막.txt 의 SHA-256 (넣었을 때)
 	// 패처가 한글패치(모드)를 넣은 데이터 폴더들. 사용자가 게임에서 그 모드를 지웠으면 다시 넣지 않는다.
 	AutoMods []string `json:"auto_mods,omitempty"`
+	// 한국어 모드가 이미 들어 있는 것을 확인한 데이터 폴더들(게임에서 직접 가져온 경우 포함).
+	// 한 번 확인한 곳은 다시 손대지 않는다: 사용자가 나중에 모드를 지우거나 다른 언어를 골라도 되돌리지 않음.
+	ModSeen []string `json:"mod_seen,omitempty"`
 }
 
 // 스팀 시작 옵션(--wrap)으로 프로톤에서 윈도우판을 켜는 중인지
@@ -184,15 +187,20 @@ func launchPrep(game, self string, quiet bool) (code int) {
 			fmt.Println()
 		}
 	}
-	if dd := gameDataDir(game, launchProton); dd != "" && !hasString(m.AutoMods, dd) {
-		// 처음 한 번: 이 데이터 폴더에 한국어 모드가 없고 KOR 디스크가 있으면 넣는다(가이드 5단계 자동)
-		if _, created, _ := ensureKoreanMod(game, dd, nil, quiet); created {
+	if dd := gameDataDir(game, launchProton); dd != "" && !hasString(m.AutoMods, dd) && !hasString(m.ModSeen, dd) {
+		// 처음 한 번: 이 데이터 폴더에 한국어 모드가 없고 KOR 디스크가 있으면 넣는다(가이드 「언어 패치 가져오기」 자동)
+		_, created, why := ensureKoreanMod(game, dd, nil, quiet)
+		if created || why == "" {
 			m2, _ := readMark(game)
-			m2.AutoMods = append(m2.AutoMods, dd)
-			writeMark(game, m2)
-			if !quiet {
-				fmt.Println("한글패치를 게임에 넣었습니다(첫 실행 언어 화면에서 한국어가 저절로 골라집니다).")
+			if created {
+				m2.AutoMods = append(m2.AutoMods, dd)
+			} else {
+				m2.ModSeen = append(m2.ModSeen, dd)
 			}
+			writeMark(game, m2)
+		}
+		if created && !quiet {
+			fmt.Println("한글패치를 게임에 넣었습니다(첫 실행 언어 화면에서 한국어가 저절로 골라집니다).")
 		}
 	}
 	applyDialogueFont(game, nil, true)

@@ -21,7 +21,7 @@ import (
 	"strings"
 )
 
-const patchVersion = "1.3.0"
+const patchVersion = "1.3.1"
 const markName = "한국어패치_설치정보.json"
 const launcherWin = "제노기어스 아틀라스 한국어판.bat"
 const launcherLinux = "XenoAtlas_Korean.sh"
@@ -396,7 +396,7 @@ func install(game, self string, rebuild bool) {
 			}
 		}
 	}
-	writeMark(game, markInfo{Patch: "XenoAtlas 한국어 패치", Version: patchVersion, Build: build, Source: pckSig(game), Files: files, Live: ui.Live, Ending: endingSum, AutoMods: prev.AutoMods})
+	writeMark(game, markInfo{Patch: "XenoAtlas 한국어 패치", Version: patchVersion, Build: build, Source: pckSig(game), Files: files, Live: ui.Live, Ending: endingSum, AutoMods: prev.AutoMods, ModSeen: prev.ModSeen})
 	fmt.Println("      ✔")
 	if rebuild {
 		return
@@ -416,6 +416,14 @@ func install(game, self string, rebuild bool) {
 		fmt.Println("      한글패치를 넣었습니다 → " + filepath.Join(dd, "mods", id16))
 	} else if why == "" {
 		fmt.Println("      이미 들어 있음 → " + filepath.Join(dd, "mods", id16))
+		if m, _ := readMark(game); !hasString(m.AutoMods, dd) && !hasString(m.ModSeen, dd) {
+			// 처음 확인한 곳: 한글패치를 가져만 두고 「이 언어 쓰기」를 한 번도 고르지 않았으면 골라 둔다(한 번만)
+			if selectKoreanIfNeverChosen(dd, id16) {
+				fmt.Println("      게임 대사 언어를 「한국어」로 골라 두었습니다(바꾸려면 ATLAS 옵션 → 언어와 모드).")
+			}
+			m.ModSeen = append(m.ModSeen, dd)
+			writeMark(game, m)
+		}
 	}
 	done, imported := applyDialogueFont(game, orig, true)
 	if imported > 0 {

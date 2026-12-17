@@ -184,6 +184,11 @@ func vcdiffApply(src io.ReaderAt, delta io.Reader, dst io.Writer, progress func(
 			}
 			return b[:n]
 		}
+		// 손상된 패치가 터무니없는 크기를 요구해도 멈추지 않게 (xdelta3 의 창은 수십 MB 를 넘지 않는다)
+		const vcMax = 1 << 30
+		if dl > vcMax || il > vcMax || al > vcMax || tlen > vcMax || segLen > vcMax {
+			return errors.New("xdelta 패치가 손상되었습니다(창 크기)")
+		}
 		data, inst, addr = grow(data, dl), grow(inst, il), grow(addr, al)
 		for _, s := range [][]byte{data, inst, addr} {
 			if _, err := io.ReadFull(v.r, s); err != nil {
@@ -214,6 +219,9 @@ func vcdiffApply(src io.ReaderAt, delta io.Reader, dst io.Writer, progress func(
 					if size, err = sliceVarint(inst, &ip); err != nil {
 						return err
 					}
+				}
+				if size > tlen-uint64(len(tgt)) {
+					return errors.New("xdelta 패치가 손상되었습니다(창 넘침)")
 				}
 				switch in.typ {
 				case 1: // ADD
@@ -258,7 +266,7 @@ func vcdiffApply(src io.ReaderAt, delta io.Reader, dst io.Writer, progress func(
 					near[nextNear] = a
 					nextNear = (nextNear + 1) % 4
 					same[a%(3*256)] = a
-					if a+size > here()+size || a > here() {
+					if a >= here() {
 						return errors.New("xdelta 패치가 손상되었습니다(COPY)")
 					}
 					switch {

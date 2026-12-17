@@ -74,6 +74,16 @@ func hasBinOfSize(dir string, size int64) bool {
 	return false
 }
 
+func hasAnyBin(dir string) bool {
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".bin") {
+			return true
+		}
+	}
+	return false
+}
+
 // xdelta 를 찾을 폴더: 게임 폴더·그 위 두 단계 폴더·받은 파일(Downloads) 폴더와 각각의 바로 아래 폴더(깊이 1)
 func deltaDirs(game string) []string {
 	var out []string
@@ -179,7 +189,13 @@ func (c closers) Close() error {
 }
 
 // applyDelta: src(북미판) + xdelta → dst. MD5 가 한글패치 1.4 와 같을 때만 dst 를 남긴다.
-func applyDelta(src string, d deltaSrc, dst string, sp discSpec, label string) error {
+func applyDelta(src string, d deltaSrc, dst string, sp discSpec, label string) (err error) {
+	defer func() { // 손상된 패치 때문에 설치 전체가 멈추지 않게
+		if r := recover(); r != nil {
+			os.Remove(dst + ".part")
+			err = fmt.Errorf("패치 파일을 읽는 중 오류(%v)", r)
+		}
+	}()
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -255,7 +271,12 @@ func makeKOR(game string) (made int) {
 		}
 		usa := findDisc(discDirs, sp.usaSize, sp.usaMD5)
 		if usa == "" {
-			fmt.Printf("      %s: Discs 폴더에 북미판 원본 %s bin 이 없어 한글패치 디스크를 만들지 못했습니다.\n", label, label)
+			if hasAnyBin(filepath.Join(game, "Discs")) {
+				fmt.Printf("      %s: Discs 폴더의 bin 가운데 북미판 표준 덤프와 같은 %s 디스크가 없어 한글패치를 자동으로 적용하지 못했습니다.\n", label, label)
+				fmt.Println("          (디스크를 다시 뜨거나, 가이드 「막힐 때」의 「한글패치를 직접 적용하고 싶음」을 따라 하세요)")
+			} else {
+				fmt.Printf("      %s: Discs 폴더에 북미판 원본 %s bin 이 없어 한글패치 디스크를 만들지 못했습니다.\n", label, label)
+			}
 			continue
 		}
 		ds := findDeltas(game, n)
