@@ -412,12 +412,10 @@ func (g *gdcFile) bytes() []byte {
 		put(c[0])
 		put(c[1])
 	}
+	// Godot 4.4 는 토큰을 읽을 때 1바이트 형식이어도 4바이트를 읽어 그 위쪽 비트를 이름·상수 번호로 쓴다.
+	// 그래서 1바이트 형식으로 쓰면 0번 이름·상수가 줄 번호로 잘못 읽힌다. 엔진이 만든 파일처럼 늘 4바이트 형식으로 쓴다.
 	for _, t := range g.toks {
-		if t[0] > 0x7f {
-			put(t[0] | 0x80)
-		} else {
-			b.WriteByte(byte(t[0]))
-		}
+		put(t[0] | 0x80)
 		put(t[1])
 	}
 	body := b.Bytes()

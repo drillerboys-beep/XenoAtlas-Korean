@@ -22,7 +22,7 @@ import (
 	"strings"
 )
 
-const patchVersion = "1.1.0"
+const patchVersion = "1.1.1"
 const markName = "한국어패치_설치정보.json"
 const launcherWin = "제노기어스 아틀라스 한국어판.bat"
 const launcherLinux = "XenoAtlas_Korean.sh"
