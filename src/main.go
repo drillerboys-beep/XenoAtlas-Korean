@@ -23,7 +23,7 @@ import (
 	"strings"
 )
 
-const patchVersion = "1.4.0"
+const patchVersion = "1.4.1"
 const markName = "한국어패치_설치정보.json"
 const launcherWin = "제노기어스 아틀라스 한국어판.bat"    // 예비(같은 일을 함)
 const launcherExeWin = "제노기어스 아틀라스 한국어판.exe" // 실행기: 이 프로그램의 사본
