@@ -295,6 +295,20 @@ func install(game, self string, rebuild bool) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
+		if _, ok := pck.entries[name]; !ok {
+			// 다른 빌드에만 있는 스크립트(예: 98f7f601a 의 data_folder_page). 이 빌드에 쓸 항목이 있을 때만 문제다.
+			n := 0
+			for _, e := range ui.Scripts[name] {
+				if e.forBuild(build, known) {
+					n++
+				}
+			}
+			if known && n > 0 {
+				fail("XenoAtlas.pck 안에 %s 파일이 없습니다. 버전이 다릅니다", name)
+			}
+			skippedAll += n
+			continue
+		}
 		raw, err := pck.read(name)
 		must(err)
 		nb, sk, err := gdcPatch(raw, ui.Scripts[name], ui.Hangul, name, build, known)
