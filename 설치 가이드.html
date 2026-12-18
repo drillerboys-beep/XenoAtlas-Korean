@@ -117,7 +117,7 @@ and will be taken down at once if you ask.</p>
 <tr>
 <td>③ 이 한국어 패치</td>
 <td>이 페이지 오른쪽 <strong>Releases</strong></td>
-<td><code>XenoAtlas-Korean_v1.4.0.zip</code></td>
+<td><code>XenoAtlas-Korean_v1.4.1.zip</code></td>
 </tr>
 </tbody>
 </table>
@@ -128,7 +128,7 @@ and will be taken down at once if you ask.</p>
 <li><code>XenoAtlas_V1.0.zip</code> 압축을 풉니다. 위치는 아무 데나 괜찮습니다(예: <code>D:\Games\XenoAtlas</code>). <strong><code>Program Files</code> 와 바탕화면은 피하세요.</strong></li>
 <li>북미판 <code>bin</code> 2개 + <code>cue</code> 2개를 XenoAtlas 폴더 안 <strong><code>Discs</code></strong> 폴더에 넣습니다.</li>
 <li>한글패치 <strong><code>Xenogears.zip</code></strong> 을 XenoAtlas 폴더 안에 넣습니다. 압축은 풀지 않습니다.</li>
-<li><code>XenoAtlas-Korean_v1.4.0.zip</code> 을 풀어 나온 <strong><code>XenoAtlas-Korean</code> 폴더</strong>도 XenoAtlas 폴더 안에 넣습니다.</li>
+<li><code>XenoAtlas-Korean_v1.4.1.zip</code> 을 풀어 나온 <strong><code>XenoAtlas-Korean</code> 폴더</strong>도 XenoAtlas 폴더 안에 넣습니다.</li>
 </ol>
 <pre><code>XenoAtlas\
 ├─ Discs\  ← 북미판 bin 2개 + cue 2개
@@ -313,6 +313,7 @@ and will be taken down at once if you ask.</p>
 </ol>
 <ul>
 <li>XenoAtlas 공식 업데이트(스팀덱용 <code>apply_update.sh</code>)는 게임을 끈 상태에서 그대로 적용하면 됩니다. 다음에 스팀에서 켤 때 한국어판이 새 버전에 맞게 다시 만들어집니다.</li>
+<li>XenoAtlas 12-18 배포 빌드(98f7f601a)부터 스팀덱도 게임 안에서 업데이트를 설치할 수 있게 됐지만, <strong>한국어판으로 켰을 때는</strong> 업데이트 화면이 받는 곳만 알려 줍니다(한국어판이 깔아 둔 그림 때문에 게임 안 설치가 거부되므로). 위처럼 <code>apply_update.sh</code> 로 적용하세요.</li>
 <li>한국어 패치 새 버전은 <code>XenoAtlas-Korean</code> 폴더를 새것으로 바꾸고 2번을 다시 실행하면 됩니다. 시작 옵션은 그대로 둡니다.</li>
 </ul>
 <p><strong>스팀덱 조작 템플릿 (선택)</strong></p>
@@ -366,11 +367,19 @@ and will be taken down at once if you ask.</p>
 <li>게임 엔진이 이름을 정해 두고 읽는 그림(패드 버튼 캡 <code>prompt_caps_x4/x8.png</code>, 타이틀·게임 메뉴의 영문 글자판 <code>dialogue_font_x8.png</code>)은 <code>xenoatlas_ko</code> 폴더 등에 보관해 두었다가, <strong>한국어판을 실행하는 동안만</strong> <code>godot/data/display/hd_text</code> 의 제자리에 놓고 게임이 끝나면 치웁니다. 늘 덮어 두면 XenoAtlas 공식 업데이트가 「바뀐 파일이 있다」며 거부하기 때문입니다. 게임 중에 열려 있는 검은 창이 이 일을 합니다.</li>
 <li>설치 프로그램이 넣는 한글패치는 게임의 「언어 패치 가져오기」가 만드는 것과 같은 자리(게임 데이터 폴더의 <code>mods\4cb1cd0059468803</code>)·같은 이름·같은 내용입니다. 한글패치는 사용자가 받은 <code>Xenogears.zip</code> 을 그 자리에서 사용자의 북미판에 적용하며, 이 패치에는 한글패치 파일이 들어 있지 않습니다.</li>
 <li>퀘스트 목표 문장은 XenoAtlas가 새로 넣은 글이라 이 패치에서 번역했습니다. 이름·지명은 한글패치 표기를 따릅니다.</li>
+<li>대사 속 버튼 글자: 한글패치는 일본판 대본을 옮겨서 대사 속 버튼(○ × △ □)이 일본판 배치로 적혀 있습니다(예: 라한 마을 점프 안내 「× 누르면서 □」, 북미판은 달리기 ○·점프 △). 설치·실행 때 모드 디스크에서 이런 버튼 글자 106곳(디스크마다)만 북미판 배치로 바꿉니다. 한글 문장은 그대로이고, 디스크 사본을 만들지 않고 제자리에서 고치므로 공간이 늘지 않습니다. 고치기 전 섹터는 <code>xenoatlas_ko</code> 폴더에 보관하며, 게임 폴더에 <code>한국어패치_버튼보정_끄기.txt</code> 를 만들면 다음 실행 때 한글패치 원래대로 돌아갑니다(패치 제거 때도 되돌림). 모드 디스크가 <code>KOR</code> 폴더 디스크의 하드 링크라 그 파일도 같이 바뀌며, 바뀐 디스크도 한글패치 디스크로 알아봅니다.</li>
 <li>엑스박스 패드의 보기·메뉴 버튼 아이콘(원래 「VW」「MN」 글자)을 실제 버튼 모양(겹친 네모, 가로줄 셋)으로 바꿔 그립니다.</li>
 </ul>
 <hr />
 <hr />
 <h2>바뀐 점</h2>
+<p><strong>1.4.1</strong></p>
+<ul>
+<li><strong>대사 속 버튼 안내가 실제 버튼과 맞습니다.</strong> 한글패치 대사는 일본판 대본을 옮겨서 버튼 글자(○ × △ □)가 일본판 배치로 적혀 있었습니다. 예를 들어 라한 마을 점프 안내가 「× 누르면서 □로 점프」였지만 북미판 조작은 달리기 ○·점프 △입니다. 이런 버튼 글자를 디스크마다 106곳 북미판 배치로 바꿉니다. 한글 문장은 그대로이고, 디스크를 새로 복사하지 않아 공간이 늘지 않습니다. 끄려면 XenoAtlas 폴더에 <code>한국어패치_버튼보정_끄기.txt</code> 를 만드세요(패치를 지울 때도 원래대로 되돌립니다).</li>
+<li><strong>XenoAtlas 최신 빌드(98f7f601a, 12-18 배포)를 지원합니다.</strong> 바뀐 메뉴 문구와 새 화면(데이터 폴더 옮기기, .chd 디스크 이미지, 다른 PC판 세이브 가져오기, 나침반 크기·위치, 속도 버튼, 안드로이드 첫 실행 등) 158곳을 번역했습니다. 12-15·12-16·12-17 빌드도 그대로 됩니다.</li>
+<li>이 빌드부터 XenoAtlas가 세이브와 가져온 게임을 <strong>게임 폴더 옆 <code>data</code> 폴더</strong>에 둡니다(예전 사용자는 한 번 옮길지 묻습니다). 한국어 패치도 같은 규칙으로 폴더를 찾아, 옮기든 그대로 두든 한국어판이 그대로 켜집니다.</li>
+<li>한국어판 실행 중에는 XenoAtlas가 업데이트를 스스로 설치하지 않게 했습니다(리눅스·스팀덱). 설치하면 「파일이 바뀌었다」며 거부되기 때문입니다. 윈도우의 게임 안 업데이트는 전과 같습니다.</li>
+</ul>
 <p><strong>1.4.0</strong></p>
 <ul>
 <li><strong>XenoAtlas 최신 빌드(22071d0e1, 12-17 배포)를 지원합니다.</strong> 12-15·12-16 빌드도 그대로 됩니다.</li>

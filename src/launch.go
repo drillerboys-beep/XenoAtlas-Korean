@@ -233,6 +233,11 @@ func koRunning() bool {
 	return false
 }
 
+// koUpdateEngineOff: 한국어판 실행 중에는 게임이 업데이트를 스스로 설치하지 않게 한다(98f7f601a 부터 리눅스·프로톤은 게임 안에서 설치).
+// 한국어판이 깔아 둔 그림(패드 버튼 캡 등)이 팩 이름 위에 있어 게임 안 설치는 「파일이 바뀌었다」며 거부되기 때문.
+// 업데이트 화면은 받는 곳만 알려 주고(22071 빌드까지와 같음), 원래 게임을 켜면 그 버튼으로 설치할 수 있다.
+const koUpdateEngineOff = "ATLAS_UPDATE_ENGINE=0"
+
 // wrapRun: 스팀 시작 옵션용.  xenoatlas-ko-patch-linux --wrap %command%
 // 게임 앞뒤 처리를 하고 그 사이에 스팀이 준 명령(프로톤 + XenoAtlas_ko.exe 등)을 그대로 실행한다.
 func wrapRun(game, self string, cmdline []string) int {
@@ -272,6 +277,9 @@ func wrapRun(game, self string, cmdline []string) int {
 	if os.Getenv("ATLAS_LOCALE") == "" {
 		c.Env = append(c.Env, "ATLAS_LOCALE=ko") // 메뉴 언어 「자동」이 시스템 언어와 상관없이 한국어로
 	}
+	if code != 2 && os.Getenv("ATLAS_UPDATE_ENGINE") == "" {
+		c.Env = append(c.Env, koUpdateEngineOff)
+	}
 	err := c.Run()
 	if game != "" {
 		afterGame(game)
@@ -301,9 +309,11 @@ func hasString(list []string, s string) bool {
 func winLauncher(rel string, hook bool, id16 string) string {
 	b := "@echo off\r\ncd /d \"%~dp0\"\r\nset \"ATLAS_CRASH_SEND=0\"\r\n" +
 		"if not defined ATLAS_LOCALE set \"ATLAS_LOCALE=ko\"\r\n" +
+		"if not defined ATLAS_UPDATE_ENGINE set \"" + koUpdateEngineOff + "\"\r\n" +
 		"if exist \"%~dp0data\\game\\disc1.json\" set \"ATLAS_DATA_DIR=%~dp0data\"\r\n"
 	run := func(wait string) string {
 		return "set \"KD=%APPDATA%\\XenoAtlas\\data\"\r\n" +
+			"if exist \"%~dp0data\\mods\\" + id16 + "\\mod.json\" set \"KD=%~dp0data\"\r\n" +
 			"if defined ATLAS_DATA_DIR set \"KD=%ATLAS_DATA_DIR%\"\r\n" +
 			"set \"KA=\"\r\n" +
 			"if exist \"%KD%\\mods\\" + id16 + "\\mod.json\" set \"KA=" + firstRunAnswer(id16) + "\"\r\n" +
@@ -333,12 +343,15 @@ func linuxLauncher(rel string, hook bool, id16 string, play bool) string {
 	b := "#!/bin/bash\n# 제노기어스 아틀라스 한국어판 실행\n" +
 		"DIR=\"$(cd \"$(dirname \"$(readlink -f \"$0\")\")\" && pwd)\"\nexport ATLAS_CRASH_SEND=0\n" +
 		"export ATLAS_LOCALE=\"${ATLAS_LOCALE:-ko}\"\n" +
+		"export ATLAS_UPDATE_ENGINE=\"${ATLAS_UPDATE_ENGINE:-0}\"\n" +
 		"[ -f \"$DIR/data/game/disc1.json\" ] && export ATLAS_DATA_DIR=\"$DIR/data\"\n"
 	if play {
 		b += "K=\"$DIR/" + koPatchLinux + "\"\n" +
 			"[ -x \"$K\" ] && exec \"$K\" --play \"$DIR\" --args \"$@\"\n"
 	}
-	ka := "KD=\"${ATLAS_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/XenoAtlas/data}\"\n" +
+	ka := "KD=\"${XDG_DATA_HOME:-$HOME/.local/share}/XenoAtlas/data\"\n" +
+		"[ -f \"$DIR/data/mods/" + id16 + "/mod.json\" ] && KD=\"$DIR/data\"\n" +
+		"[ -n \"$ATLAS_DATA_DIR\" ] && KD=\"$ATLAS_DATA_DIR\"\n" +
 		"KA=()\n[ -f \"$KD/mods/" + id16 + "/mod.json\" ] && KA=(-- \"" + firstRunAnswer(id16) + "\")\n"
 	if !hook {
 		return b + ka + "exec \"$DIR/XenoAtlas_ko.x86_64\" \"$@\" \"${KA[@]}\"\n"

@@ -42,39 +42,73 @@ func koModID(doc *dialogueDoc) string {
 	return hex.EncodeToString(s[:])
 }
 
-// 게임이 이번에 쓸 데이터 폴더 (실행기와 같은 규칙)
+// 게임이 이번에 쓸 데이터 폴더 (게임과 같은 규칙)
 //
-//	게임 폴더의 data 에 가져온 게임이 있으면 그것 → ATLAS_DATA_DIR → 사용자 폴더(%APPDATA%\XenoAtlas\data 등)
+//	게임 폴더의 data 에 가져온 게임이 있으면 그것 → ATLAS_DATA_DIR
+//	→ (98f7f601a 부터, scripts/data_folder.gd) 게임 폴더 옆 data 에 무엇이든 있으면 그것 → 게임이 적어 둔 지난번 폴더(data_folder.txt)
+//	  → 사용자 폴더에 데이터가 있으면 그것(게임이 한 번 옮길지 묻는다) → 새로 시작하는 사람은 게임 폴더 옆 data
+//	→ (그 전 빌드) 사용자 폴더(%APPDATA%\XenoAtlas\data 등)
 //	proton: 스팀덱 프로톤으로 윈도우판을 켤 때(STEAM_COMPAT_DATA_PATH 의 프리픽스 안)
 func gameDataDir(game string, proton bool) string {
 	if exists(filepath.Join(game, "data", "game", "disc1.json")) {
 		return filepath.Join(game, "data")
 	}
 	if d := os.Getenv("ATLAS_DATA_DIR"); d != "" {
-		if runtime.GOOS != "windows" && len(d) > 2 && d[1] == ':' {
-			// 프로톤용 윈도우 경로(스팀 시작 옵션에 ATLAS_DATA_DIR=Z:/home/deck/... 처럼 넣은 것)
-			rest := strings.ReplaceAll(d[2:], "\\", "/")
-			switch d[0] {
-			case 'Z', 'z':
-				return filepath.Clean(rest)
-			case 'C', 'c':
-				if p := os.Getenv("STEAM_COMPAT_DATA_PATH"); p != "" {
-					return filepath.Join(p, "pfx", "drive_c", filepath.Clean(rest))
-				}
-			}
-			return ""
+		return hostPath(d)
+	}
+	user := gameUserDir(game, proton)
+	if gameUsesOneFolder(game) && os.Getenv("ATLAS_ONE_FOLDER") != "0" {
+		here := filepath.Join(game, "data")
+		if holdsData(here) {
+			return here
 		}
+		if user == "" {
+			return "" // 사용자 폴더를 모르면(리눅스에서 윈도우판을 스팀 밖에서) 게임이 고를 곳도 알 수 없다
+		}
+		if p := pointerData(user); p != "" && !samePath(p, here) && holdsData(p) {
+			return p
+		}
+		if ud := filepath.Join(user, "data"); holdsData(ud) {
+			return ud
+		}
+		if dirWritable(game) {
+			return here
+		}
+	}
+	if user == "" {
+		return ""
+	}
+	return filepath.Join(user, "data")
+}
+
+// hostPath: 프로톤용 윈도우 경로(Z:/home/deck/... , C:/users/...)를 이 컴퓨터 경로로. 그 밖에는 그대로.
+func hostPath(d string) string {
+	if runtime.GOOS == "windows" || len(d) < 3 || d[1] != ':' {
 		return d
 	}
+	rest := filepath.Clean(strings.ReplaceAll(d[2:], "\\", "/"))
+	switch d[0] {
+	case 'Z', 'z':
+		return rest
+	case 'C', 'c':
+		if p := os.Getenv("STEAM_COMPAT_DATA_PATH"); p != "" {
+			return filepath.Join(p, "pfx", "drive_c", rest)
+		}
+	}
+	return ""
+}
+
+// gameUserDir: 게임의 사용자 폴더(Godot user://). 모르면 "".
+func gameUserDir(game string, proton bool) string {
 	if runtime.GOOS == "windows" {
 		if a := os.Getenv("APPDATA"); a != "" {
-			return filepath.Join(a, "XenoAtlas", "data")
+			return filepath.Join(a, "XenoAtlas")
 		}
 		return ""
 	}
 	if proton {
 		if p := os.Getenv("STEAM_COMPAT_DATA_PATH"); p != "" {
-			return filepath.Join(p, "pfx", "drive_c", "users", "steamuser", "AppData", "Roaming", "XenoAtlas", "data")
+			return filepath.Join(p, "pfx", "drive_c", "users", "steamuser", "AppData", "Roaming", "XenoAtlas")
 		}
 		return ""
 	}
@@ -89,7 +123,57 @@ func gameDataDir(game string, proton bool) string {
 		}
 		xdg = filepath.Join(home, ".local", "share")
 	}
-	return filepath.Join(xdg, "XenoAtlas", "data")
+	return filepath.Join(xdg, "XenoAtlas")
+}
+
+var oneFolderSeen = map[string]bool{}
+
+// gameUsesOneFolder: 이 게임 빌드가 데이터를 게임 폴더 옆에 두는 빌드인가(98f7f601a 부터)
+func gameUsesOneFolder(game string) bool {
+	if v, ok := oneFolderSeen[game]; ok {
+		return v
+	}
+	v := false
+	if p, err := openPck(filepath.Join(game, "XenoAtlas.pck")); err == nil {
+		_, v = p.entries["scripts/data_folder.gdc"]
+	}
+	oneFolderSeen[game] = v
+	return v
+}
+
+// holdsData: 게임과 같은 판정 — 폴더가 있고 비어 있지 않으며, 「옮겼음」 쪽지가 없다
+func holdsData(dir string) bool {
+	es, err := os.ReadDir(dir)
+	if err != nil || len(es) == 0 {
+		return false
+	}
+	return !exists(filepath.Join(dir, "MOVED_TO_THE_GAME_FOLDER.txt"))
+}
+
+// pointerData: 게임이 사용자 폴더의 data_folder.txt 에 적어 둔 「지난번 데이터 폴더」
+func pointerData(user string) string {
+	b, err := os.ReadFile(filepath.Join(user, "data_folder.txt"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "data ") {
+			return hostPath(strings.TrimSpace(line[5:]))
+		}
+	}
+	return ""
+}
+
+func dirWritable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".atlas_write_check_ko_*")
+	if err != nil {
+		return false
+	}
+	n := f.Name()
+	f.Close()
+	os.Remove(n)
+	return true
 }
 
 // 게임이 「가져오기」로 만드는 mod.json 과 같은 모양 (값은 한글패치 1.4 를 가져왔을 때 게임이 쓴 값)
