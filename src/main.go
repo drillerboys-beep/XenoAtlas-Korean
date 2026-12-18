@@ -21,6 +21,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 )
 
 const patchVersion = "1.4.1"
@@ -548,6 +549,18 @@ func placeSelf(game string) []string {
 }
 
 // startLauncher: 설치가 끝난 뒤 실행기를 따로 켠다
+// playHere: 설치 창에서 「게임 켜기」를 고르면 이 프로그램이 그대로 실행기가 되어 한국어판을 켠다.
+// (따로 실행기를 띄우지 않으므로 창이 다시 뜨거나 아무것도 안 뜨는 일이 없다)
+func playHere(game, self string) int {
+	logLine(game, "설치 창에서 게임 켜기")
+	fmt.Println("한국어판을 켭니다. 이 창은 곧 닫힙니다.")
+	time.Sleep(800 * time.Millisecond)
+	dropConsole()
+	launcherExe = true
+	skipPause = true
+	return playKorean(game, self, nil)
+}
+
 func startLauncher(game string) bool {
 	var c *exec.Cmd
 	if p := filepath.Join(game, launcherExeWin); gameMode(game) == "windows" && runtime.GOOS == "windows" && exists(p) {
@@ -736,6 +749,10 @@ func run() (code int) {
 		} else if gameMode(self) != "" {
 			if m, ok := readMark(self); ok && m.Version == patchVersion {
 				g = self
+			} else if ok {
+				logLine(self, "실행기: 설치 정보 버전 %s ≠ 이 프로그램 %s → 설치 화면", m.Version, patchVersion)
+			} else {
+				logLine(self, "실행기: 설치 정보를 읽지 못함 → 설치 화면")
 			}
 		}
 		if g != "" {
@@ -779,12 +796,7 @@ func run() (code int) {
 				return 0
 			case "1":
 			default:
-				if startLauncher(game) {
-					skipPause = true
-					return 0
-				}
-				fmt.Println("실행기를 켜지 못했습니다. XenoAtlas 폴더의 한국어판 실행 파일로 켜세요.")
-				return 0
+				return playHere(game, self)
 			}
 		} else if m.Version != patchVersion {
 			fmt.Println("설치된 한국어 패치 " + m.Version + " → " + patchVersion + " 로 바꿉니다.")
@@ -793,8 +805,8 @@ func run() (code int) {
 	install(game, self, false)
 	if !autoYes && (gameMode(game) == "windows" && runtime.GOOS == "windows" || gameMode(game) == "linux") {
 		fmt.Println()
-		if a := strings.ToLower(ask("지금 게임을 켤까요? [엔터=켜기 / N=닫기] : ")); a != "n" && startLauncher(game) {
-			skipPause = true
+		if a := strings.ToLower(ask("지금 게임을 켤까요? [엔터=켜기 / N=닫기] : ")); a != "n" {
+			return playHere(game, self)
 		}
 	}
 	return 0
