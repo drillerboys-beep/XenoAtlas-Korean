@@ -520,6 +520,13 @@ func placeSelf(game string) []string {
 	var out []string
 	for _, rel := range targets {
 		dst := filepath.Join(game, filepath.FromSlash(rel))
+		if rel == launcherExeWin && runtime.GOOS == "windows" && !samePath(dst, exe) {
+			// 실행기는 XenoAtlas.exe 와 같은 아이콘을 입힌 따로 된 사본으로 둔다(하드 링크면 설치 프로그램까지 바뀌므로)
+			if placeLauncherWithIcon(game, exe, dst) {
+				out = append(out, rel)
+				continue
+			}
+		}
 		if st, err := os.Stat(dst); err == nil && os.SameFile(st, me) {
 			out = append(out, rel) // 이미 같은 파일(하드 링크이거나 지금 돌고 있는 그 파일)
 			continue
@@ -546,6 +553,49 @@ func placeSelf(game string) []string {
 		out = append(out, rel)
 	}
 	return out
+}
+
+// placeLauncherWithIcon: 이 프로그램을 복사해 XenoAtlas.exe 의 아이콘을 입힌 뒤 실행기 자리에 둔다.
+// XenoAtlas 그림은 배포 파일에 들어 있지 않고, 사용자 PC의 XenoAtlas.exe 에서 그때 읽는다. 잘 안 되면 false(그냥 사본을 둠).
+func placeLauncherWithIcon(game, exe, dst string) bool {
+	ic, err := readExeIcons(filepath.Join(game, "XenoAtlas.exe"))
+	if err != nil {
+		logLine(game, "실행기 아이콘: XenoAtlas.exe 에서 읽지 못함(%v)", err)
+		return false
+	}
+	b, err := os.ReadFile(exe)
+	if err != nil {
+		return false
+	}
+	tmp := dst + ".new"
+	os.Remove(tmp)
+	if os.WriteFile(tmp, b, 0o755) != nil {
+		return false
+	}
+	if err := setExeIcon(tmp, ic); err != nil {
+		logLine(game, "실행기 아이콘: 입히지 못함(%v)", err)
+		os.Remove(tmp)
+		return false
+	}
+	// 고친 파일이 여전히 올바른 실행 파일이고 아이콘이 들어갔는지 확인
+	if got, err := readExeIcons(tmp); err != nil || len(got.icons) != len(ic.icons) {
+		logLine(game, "실행기 아이콘: 확인 실패(%v)", err)
+		os.Remove(tmp)
+		return false
+	}
+	if exists(dst) && os.Remove(dst) != nil {
+		old := dst + ".old"
+		os.Remove(old)
+		if os.Rename(dst, old) != nil {
+			os.Remove(tmp)
+			return false
+		}
+	}
+	if os.Rename(tmp, dst) != nil {
+		os.Remove(tmp)
+		return false
+	}
+	return true
 }
 
 // startLauncher: 설치가 끝난 뒤 실행기를 따로 켠다
