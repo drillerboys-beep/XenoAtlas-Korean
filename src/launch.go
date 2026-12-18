@@ -203,6 +203,7 @@ func launchPrep(game, self string, quiet bool) (code int) {
 			fmt.Println("한글패치를 게임에 넣었습니다(첫 실행 언어 화면에서 한국어가 저절로 골라집니다).")
 		}
 	}
+	fixButtonsAt(game, gameDataDir(game, launchProton), quiet)
 	applyDialogueFont(game, nil, true)
 	placeLive(game, ui.Live)
 	if !quiet && !launcherExe {

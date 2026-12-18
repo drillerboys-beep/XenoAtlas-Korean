@@ -19,11 +19,12 @@ import (
 type discSpec struct {
 	usaMD5, korMD5   string
 	usaSize, korSize int64
+	fixMD5           string // 대사 속 버튼 글자를 북미판 배치로 고친 한글패치 1.4 (buttonfix.go)
 }
 
 var discSpecs = [2]discSpec{
-	{"110ece1c6b0fdcd443df340fa7db30f4", "37cb975dd2ff5661cac9dfa2cc6a1b61", 718738272, 718484256},
-	{"f942f416066a6473226b21a1504416f3", "e1dc2089ca292cbb581c05c121b499b9", 688700880, 724263120},
+	{"110ece1c6b0fdcd443df340fa7db30f4", "37cb975dd2ff5661cac9dfa2cc6a1b61", 718738272, 718484256, "247a790db8bb2f7dffe1a99d7e05de0f"},
+	{"f942f416066a6473226b21a1504416f3", "e1dc2089ca292cbb581c05c121b499b9", 688700880, 724263120, "ea0724f80f50732848382a385473650d"},
 }
 
 func korBinName(n int) string { return fmt.Sprintf("Xenogears KOR (Disc %d).bin", n) }
@@ -33,8 +34,13 @@ func korCue(n int) string {
 	return "FILE \"" + korBinName(n) + "\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"
 }
 
-// 폴더들에서 크기가 size 이고 MD5 가 want 인 bin 을 찾는다(크기가 맞는 것만 MD5 를 잰다)
-func findDisc(dirs []string, size int64, want string) string {
+// findKorDisc: 한글패치 1.4 적용본(버튼 글자 보정판 포함)을 찾는다
+func findKorDisc(dirs []string, sp discSpec) string {
+	return findDisc(dirs, sp.korSize, sp.korMD5, sp.fixMD5)
+}
+
+// 폴더들에서 크기가 size 이고 MD5 가 want 중 하나인 bin 을 찾는다(크기가 맞는 것만 MD5 를 잰다)
+func findDisc(dirs []string, size int64, want ...string) string {
 	for _, d := range dirs {
 		ents, err := os.ReadDir(d)
 		if err != nil {
@@ -49,8 +55,11 @@ func findDisc(dirs []string, size int64, want string) string {
 				continue
 			}
 			p := filepath.Join(d, e.Name())
-			if md5File(p) == want {
-				return p
+			m := md5File(p)
+			for _, w := range want {
+				if w != "" && m == w {
+					return p
+				}
 			}
 		}
 	}
@@ -292,7 +301,7 @@ func makeKOR(game string) (made int) {
 		dst := filepath.Join(kor, korBinName(n))
 		cue := filepath.Join(kor, strings.TrimSuffix(korBinName(n), ".bin")+".cue")
 		// 한글패치를 적용해 둔 디스크가 이미 다른 곳에 있으면 그것을 KOR 에 둔다(같은 드라이브면 하드 링크라 용량이 늘지 않음)
-		if have := findDisc(discDirs, sp.korSize, sp.korMD5); have != "" {
+		if have := findKorDisc(discDirs, sp); have != "" {
 			if err := os.MkdirAll(kor, 0o755); err == nil {
 				if err := copyDisc(have, dst, label, false); err == nil && os.WriteFile(cue, []byte(korCue(n)), 0o644) == nil {
 					fmt.Printf("      %s: 한글패치 적용본을 찾아 넣음 (%s) → %s  ✔\n", label, have, filepath.Join("KOR", korBinName(n)))

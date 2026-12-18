@@ -265,7 +265,7 @@ func ensureKoreanMod(game, dd string, jpPage *image.NRGBA, quiet bool) (id16 str
 	dirs := []string{filepath.Join(game, "KOR"), filepath.Join(game, "KOR_mod")}
 	var srcs [2]string
 	for i, sp := range discSpecs {
-		srcs[i] = findDisc(dirs, sp.korSize, sp.korMD5)
+		srcs[i] = findKorDisc(dirs, sp)
 		if srcs[i] == "" {
 			return id16, false, fmt.Sprintf("KOR 폴더에 한글패치 1.4 적용 CD%d 이 없음", i+1)
 		}

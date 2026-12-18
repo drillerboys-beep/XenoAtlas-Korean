@@ -51,6 +51,8 @@ var discMD5 = map[string]string{
 	"f942f416066a6473226b21a1504416f3": "북미판 원본 CD2",
 	"37cb975dd2ff5661cac9dfa2cc6a1b61": "한글패치 1.4 적용 CD1",
 	"e1dc2089ca292cbb581c05c121b499b9": "한글패치 1.4 적용 CD2",
+	"247a790db8bb2f7dffe1a99d7e05de0f": "한글패치 1.4 적용 CD1 (대사 속 버튼 글자 보정)",
+	"ea0724f80f50732848382a385473650d": "한글패치 1.4 적용 CD2 (대사 속 버튼 글자 보정)",
 	"9494680ee2684c48d85ad117b01a7d66": "일본판 원본 CD1",
 	"5dd1e0df1877a640c7e32e8ce49fb014": "일본판 원본 CD2",
 }
@@ -429,6 +431,7 @@ func install(game, self string, rebuild bool) {
 			writeMark(game, m)
 		}
 	}
+	fixButtonsAt(game, dd, false)
 	done, imported := applyDialogueFont(game, orig, true)
 	if imported > 0 {
 		if done > 0 {
@@ -569,6 +572,7 @@ func uninstall(game string) {
 	}
 	os.Remove(filepath.Join(game, launcherExeWin+".old"))
 	os.Remove(filepath.Join(game, "한국어패치_새버전_안내.txt"))
+	unfixButtonsAll(game, append(append([]string(nil), info.AutoMods...), gameDataDir(game, false)))
 	os.RemoveAll(filepath.Join(game, koStore))
 	restoreDialogueFont(game)
 	ms := filepath.Join(game, "movie_subtitles", "jp.json")
