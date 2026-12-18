@@ -242,19 +242,8 @@ func afterUpdateSwitch(game string, start time.Time) bool {
 		logLine(game, "다시 켜진 원래 게임이 없음: 한국어판을 켬")
 		return true
 	}
-	text := "XenoAtlas 업데이트가 끝났습니다.\n\n지금 켜진 것은 원래 XenoAtlas입니다(메뉴가 영어나 일본어로 보입니다).\n\n[확인]  그 창을 닫고 한국어판을 켭니다\n[취소]  그대로 둡니다"
-	if strings.HasPrefix(result, "refused") {
-		text = "XenoAtlas 업데이트가 적용되지 않았습니다(바뀐 것 없음).\n\n지금 켜진 것은 원래 XenoAtlas입니다(메뉴가 영어나 일본어로 보입니다).\n\n[확인]  그 창을 닫고 한국어판을 켭니다\n[취소]  그대로 둡니다"
-	}
-	if gameUsesOneFolder(game) {
-		// 98f7f601a 부터: 원래 게임이 켜지자마자 「게임 데이터를 게임 폴더로 옮길까요?」를 물을 수 있다(원래 게임이라 일본어·영어)
-		text += "\n\n※ 게임 창에 데이터 폴더 질문(ゲームのフォルダに移しますか? / Move it to the game's folder?)이 떠 있으면 답하지 말고 [확인]을 누르세요. 한국어판에서 같은 질문을 한국어로 다시 묻습니다."
-	}
-	time.Sleep(3 * time.Second) // 게임 창이 뜰 틈
-	if msgBox(text, mbOKCancel|mbIconInfo) != idOK {
-		logLine(game, "사용자가 그대로 두기를 고름")
-		return false
-	}
+	// 3) 묻지 않고 바로 한국어판으로 바꾼다: 원래 게임(영어·일본어 화면)은 창이 뜨는 대로 닫는다.
+	//    원래 게임에서 이미 데이터 폴더 옮기기가 시작됐으면 끝날 때까지 기다린다(98f7f601a 부터).
 	gone := func(wait time.Duration) bool {
 		for t0 := time.Now(); time.Since(t0) < wait; time.Sleep(400 * time.Millisecond) {
 			if len(procsNamed(game, origName(game))) == 0 {
@@ -263,19 +252,26 @@ func afterUpdateSwitch(game string, start time.Time) bool {
 		}
 		return false
 	}
-	if dataMoving(game) {
-		// 원래 게임에서 이미 「옮기기」를 골라 옮기는 중: 끝날 때까지 닫지 않는다
-		logLine(game, "원래 게임이 데이터를 게임 폴더로 옮기는 중: 끝나기를 기다림")
-		for t0 := time.Now(); dataMoving(game) && time.Since(t0) < 60*time.Minute; time.Sleep(time.Second) {
+	closed := false
+	for t0 := time.Now(); time.Since(t0) < 30*time.Second; time.Sleep(200 * time.Millisecond) {
+		if dataMoving(game) {
+			logLine(game, "원래 게임이 데이터를 게임 폴더로 옮기는 중: 끝나기를 기다림")
+			for t1 := time.Now(); dataMoving(game) && time.Since(t1) < 60*time.Minute; time.Sleep(time.Second) {
+			}
+		}
+		left := procsNamed(game, origName(game))
+		if len(left) == 0 {
+			closed = true
+			break
+		}
+		for _, pid := range left {
+			askClose(pid) // 창이 아직 없으면 듣지 않으므로 될 때까지 되풀이
 		}
 	}
-	for _, pid := range procsNamed(game, origName(game)) {
-		askClose(pid)
-	}
-	if !gone(15 * time.Second) {
+	if !closed {
 		// 창 닫기 요청으로 꺼지지 않음(게임이 확인을 묻는 중일 수 있음): 직접 닫게 안내하고 기다린다
 		logLine(game, "닫기 요청으로 꺼지지 않음: 직접 닫기를 안내")
-		msgBox("영어 XenoAtlas 창을 직접 닫아 주세요.\n닫으면 한국어판이 켜집니다.", mbOK|mbIconInfo)
+		msgBox("XenoAtlas 업데이트가 끝났습니다.\n\n다시 켜진 원래 XenoAtlas 창을 직접 닫아 주세요.\n닫으면 새 버전에 맞춘 한국어판이 켜집니다.", mbOK|mbIconInfo)
 		if !gone(30 * time.Minute) {
 			return false
 		}
