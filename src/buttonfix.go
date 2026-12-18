@@ -38,6 +38,7 @@ type bfFile struct {
 	Unpacked int      `json:"unpacked"`
 	Before   string   `json:"before"` // 풀린 구역 SHA-256 (한글패치 1.4 그대로)
 	After    string   `json:"after"`  // 고친 뒤
+	Stream   string   `json:"stream"` // 고친 뒤 디스크에 들어가는 구역(압축 상태) SHA-256. 다르면 예전 시험판 방식으로 고친 것
 	Edits    [][3]int `json:"edits"`  // [풀린 데이터 안 위치, 옛 코드 아래 바이트, 새 코드 아래 바이트]
 }
 
@@ -247,8 +248,14 @@ func lzUnpack(b []byte) ([]byte, error) {
 	return out[:n], nil
 }
 
-// lzPack: 가장 짧게 되도록(최적 분할) 압축한다. 같은 입력이면 늘 같은 결과.
-func lzPack(d []byte) []byte {
+// lzTok: 압축 낱말 하나. ln==0 이면 글자 하나(lit), 아니면 참조(off, ln)
+type lzTok struct {
+	lit     byte
+	off, ln int
+}
+
+// lzTokens: 가장 짧게 되도록(최적 분할) 나눈다. 같은 입력이면 늘 같은 결과.
+func lzTokens(d []byte) []lzTok {
 	n := len(d)
 	const win, maxLen = 4095, 18
 	best := make([]int, n)
@@ -291,24 +298,227 @@ func lzPack(d []byte) []byte {
 			}
 		}
 	}
+	var t []lzTok
+	for i := 0; i < n; {
+		if l := pick[i]; l >= 3 {
+			t = append(t, lzTok{off: bestOff[i], ln: l})
+			i += l
+		} else {
+			t = append(t, lzTok{lit: d[i]})
+			i++
+		}
+	}
+	return t
+}
+
+func lzEncode(n int, t []lzTok) []byte {
 	out := make([]byte, 4, n/2+16)
 	binary.LittleEndian.PutUint32(out, uint32(n))
 	flagAt, bit := -1, 8
-	for i := 0; i < n; {
+	for _, k := range t {
 		if bit == 8 {
 			flagAt, bit = len(out), 0
 			out = append(out, 0)
 		}
-		if l := pick[i]; l >= 3 {
+		if k.ln >= 3 {
 			out[flagAt] |= 1 << bit
-			v := bestOff[i] | (l-3)<<12
+			v := k.off | (k.ln-3)<<12
 			out = append(out, byte(v), byte(v>>8))
-			i += l
 		} else {
-			out = append(out, d[i])
-			i++
+			out = append(out, k.lit)
 		}
 		bit++
+	}
+	return out
+}
+
+// lzPack: 가장 짧게 압축한다.
+func lzPack(d []byte) []byte { return lzEncode(len(d), lzTokens(d)) }
+
+// lzEngineNeed: 게임(XenoAtlas)은 깃발 묶음 8개를 끝까지 읽은 뒤에야 멈춘다.
+// 마지막 묶음의 남은 칸은 글자로 읽으므로, 압축 끝 뒤에 그만큼 바이트가 더 있어야 「모자람」 표시가 안 난다.
+func lzEngineNeed(t []lzTok) int {
+	if r := len(t) % 8; r != 0 {
+		return 8 - r
+	}
+	return 0
+}
+
+// lzPackFit: room 바이트 안에 넣되, 게임이 끝까지 읽어도 자리 안에서 끝나게(모자람 표시 없음) 만든다.
+// 가장 짧은 분할에서 끝쪽 참조를 글자로 풀거나 둘로 나눠 낱말 수를 8의 배수에 맞춘다.
+func lzPackFit(d []byte, room int) ([]byte, bool) {
+	base := lzTokens(d)
+	ok := func(t []lzTok) bool { return len(lzEncode(len(d), t))+lzEngineNeed(t) <= room }
+	if ok(base) {
+		return lzEncode(len(d), base), true
+	}
+	var bestT []lzTok
+	bestLen := 1 << 30
+	try := func(t []lzTok) {
+		if ok(t) {
+			if l := len(lzEncode(len(d), t)); l < bestLen {
+				bestLen, bestT = l, t
+			}
+		}
+	}
+	pos := make([]int, len(base)) // 각 낱말이 시작하는 풀린 위치
+	at := 0
+	for i, k := range base {
+		pos[i] = at
+		if k.ln >= 3 {
+			at += k.ln
+		} else {
+			at++
+		}
+	}
+	refs := []int{}
+	for i := len(base) - 1; i >= 0 && len(refs) < 24; i-- {
+		if base[i].ln >= 3 {
+			refs = append(refs, i)
+		}
+	}
+	// 바꿈 하나: 참조 i 를 (a) 글자 몇 개 + 남은 참조 로 나누거나 (b) 참조 둘로 나눈다
+	variants := func(t []lzTok, i int) [][]lzTok {
+		var vs [][]lzTok
+		k := t[i]
+		for lits := 1; lits <= k.ln; lits++ {
+			rest := k.ln - lits
+			if rest != 0 && rest < 3 {
+				continue
+			}
+			var mid []lzTok
+			for j := 0; j < lits; j++ {
+				mid = append(mid, lzTok{lit: d[pos[i]+j]})
+			}
+			if rest > 0 {
+				mid = append(mid, lzTok{off: k.off, ln: rest})
+			}
+			vs = append(vs, append(append(append([]lzTok{}, t[:i]...), mid...), t[i+1:]...))
+		}
+		for a := 3; a+3 <= k.ln; a++ {
+			mid := []lzTok{{off: k.off, ln: a}, {off: k.off, ln: k.ln - a}}
+			vs = append(vs, append(append(append([]lzTok{}, t[:i]...), mid...), t[i+1:]...))
+		}
+		return vs
+	}
+	for _, i := range refs {
+		for _, v := range variants(base, i) {
+			try(v)
+		}
+	}
+	if bestT == nil { // 둘 바꿈
+		for x, i := range refs {
+			for _, v := range variants(base, i) {
+				for _, j := range refs[x+1:] {
+					// j 는 i 보다 앞이라 위치가 그대로다
+					for _, w := range variants(v, j) {
+						try(w)
+					}
+				}
+			}
+		}
+	}
+	if bestT == nil {
+		return lzEncode(len(d), base), false
+	}
+	return lzEncode(len(d), bestT), true
+}
+
+// lzEngineRead: XenoAtlas(atlas::decompress)가 읽는 방식 그대로 푼다.
+// 깃발 묶음 8칸을 끝까지 처리한 뒤에야 풀린 크기를 확인한다. short: 입력이 먼저 끝남, bad: 참조가 이상함.
+// 게임은 결과를 풀린 크기에 맞춰 자르거나 0 으로 채워 쓴다.
+func lzEngineRead(b []byte) (out []byte, short, bad bool) {
+	if len(b) <= 3 {
+		return nil, true, false
+	}
+	total := int(binary.LittleEndian.Uint32(b))
+	i := 4
+	for {
+		if i+1 > len(b) {
+			return out, true, false
+		}
+		f := b[i]
+		i++
+		for k := 0; k < 8; k++ {
+			if f&(1<<k) != 0 {
+				if i+2 > len(b) {
+					return out, true, false
+				}
+				v := int(b[i]) | int(b[i+1])<<8
+				i += 2
+				off, ln := v&0xFFF, v>>12+3
+				if off == 0 || off > len(out) {
+					return out, false, true
+				}
+				for j := 0; j < ln; j++ {
+					out = append(out, out[len(out)-off])
+				}
+			} else {
+				if i+1 > len(b) {
+					return out, true, false
+				}
+				out = append(out, b[i])
+				i++
+			}
+		}
+		if len(out) >= total {
+			return out, false, false
+		}
+	}
+}
+
+// lzEngineSees: 게임이 실제로 쓰게 되는 풀린 내용(크기에 맞춤)
+func lzEngineSees(b []byte, n int) ([]byte, bool, bool) {
+	o, short, bad := lzEngineRead(b)
+	r := make([]byte, n)
+	copy(r, o)
+	return r, short, bad
+}
+
+// lzPatchLiterals: 원래 압축 흐름에서 버튼 글자가 「글자」로 들어 있으면 그 바이트만 바꾼다.
+// 흐름 길이·모양이 그대로라 게임이 읽는 방식도 원본과 똑같다. 안 되면 nil.
+func lzPatchLiterals(seg []byte, edits [][3]int, want []byte) []byte {
+	if len(seg) < 4 {
+		return nil
+	}
+	n := int(binary.LittleEndian.Uint32(seg))
+	src := make([]int, 0, n) // 풀린 바이트마다 입력 위치(참조로 만든 것은 -1)
+	i := 4
+	for len(src) < n && i < len(seg) {
+		f := seg[i]
+		i++
+		for k := 0; k < 8 && len(src) < n && i < len(seg); k++ {
+			if f&1 != 0 {
+				if i+1 >= len(seg) {
+					return nil
+				}
+				v := int(seg[i]) | int(seg[i+1])<<8
+				i += 2
+				for j := 0; j < v>>12+3; j++ {
+					src = append(src, -1)
+				}
+			} else {
+				src = append(src, i)
+				i++
+			}
+			f >>= 1
+		}
+	}
+	out := append([]byte(nil), seg...)
+	for _, e := range edits {
+		if e[0] >= len(src) || src[e[0]] < 0 {
+			return nil
+		}
+		out[src[e[0]]] = byte(e[2])
+	}
+	o1, s1, b1 := lzEngineSees(seg, n)
+	o2, s2, b2 := lzEngineSees(out, n)
+	_ = o1
+	if b2 || b1 || s1 != s2 || !bytes.Equal(o2, want) {
+		return nil
+	}
+	if u, err := lzUnpack(out); err != nil || !bytes.Equal(u, want) {
+		return nil
 	}
 	return out
 }
@@ -410,6 +620,29 @@ func bfState(path string, disc int) (string, error) {
 	return "original", nil
 }
 
+// bfStreamsCurrent: 고친 구역들이 지금 방식으로 고친 것과 바이트까지 같은가
+func bfStreamsCurrent(path string, disc int) bool {
+	d, err := openBinDisc(path, false)
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	for _, f := range buttonfixDoc().Files {
+		if f.Disc != disc || f.Stream == "" {
+			continue
+		}
+		_, file, err := d.entry(f.Entry)
+		if err != nil {
+			return false
+		}
+		a, b, err := bfSpan(f.Kind, f.Section, file)
+		if err != nil || sha256Of(file[a:b]) != f.Stream {
+			return false
+		}
+	}
+	return true
+}
+
 // 보관 파일: 바꾼 섹터의 원래 모습(2352바이트)과 그 섹터 번호
 var bfMagic = []byte("XAKO-BTNFIX1\x00\x00\x00\x00")
 
@@ -474,7 +707,18 @@ func buttonFixDisc(path string, disc int, backup string) (int, error) {
 	}
 	switch st {
 	case "fixed":
-		return 0, nil
+		if bfStreamsCurrent(path, disc) {
+			return 0, nil
+		}
+		// 예전 시험판(1.4.1 첫 시험판) 방식으로 고친 디스크: 보관해 둔 원래 섹터로 되돌린 뒤 지금 방식으로 다시 고친다
+		if !exists(backup) {
+			return 0, nil
+		}
+		if err := buttonUnfixDisc(path, disc, backup); err != nil {
+			return 0, err
+		}
+		os.Remove(backup)
+		return buttonFixDisc(path, disc, backup)
 	case "unknown":
 		return 0, errors.New("한글패치 1.4 디스크와 내용이 달라 고치지 않았습니다")
 	}
@@ -524,17 +768,28 @@ func buttonFixDisc(path string, disc int, backup string) (int, error) {
 		if sha256Of(u) != f.After {
 			return 0, fmt.Errorf("파일 %d 고친 결과가 예상과 다름", f.Entry)
 		}
-		packed := lzPack(u)
-		if len(packed) > b-a {
-			return 0, fmt.Errorf("파일 %d: 다시 압축한 크기(%d)가 원래 자리(%d)보다 큼", f.Entry, len(packed), b-a)
-		}
-		if chk, err := lzUnpack(packed); err != nil || !bytes.Equal(chk, u) {
-			return 0, fmt.Errorf("파일 %d: 다시 압축한 것을 풀어 보니 다름", f.Entry)
-		}
 		nf := append([]byte(nil), file...)
-		copy(nf[a:], packed)
-		for k := a + len(packed); k < b; k++ {
-			nf[k] = 0 // 남는 자리(풀 때 읽지 않음)
+		if p := lzPatchLiterals(file[a:b], f.Edits, u); p != nil {
+			// 1순위: 원래 압축 흐름 그대로, 버튼 글자 바이트만 바꿈
+			copy(nf[a:], p)
+		} else {
+			// 2순위: 다시 압축. 게임이 마지막 깃발 묶음까지 읽어도 자리 안에서 끝나게 맞춘다.
+			_, origShort, _ := lzEngineRead(file[a:b])
+			packed, whole := lzPackFit(u, b-a)
+			if len(packed) > b-a {
+				return 0, fmt.Errorf("파일 %d: 다시 압축한 크기(%d)가 원래 자리(%d)보다 큼", f.Entry, len(packed), b-a)
+			}
+			if chk, err := lzUnpack(packed); err != nil || !bytes.Equal(chk, u) {
+				return 0, fmt.Errorf("파일 %d: 다시 압축한 것을 풀어 보니 다름", f.Entry)
+			}
+			copy(nf[a:], packed)
+			for k := a + len(packed); k < b; k++ {
+				nf[k] = 0 // 남는 자리: 게임은 마지막 깃발 묶음의 빈 칸을 이 0 으로 읽고, 풀린 크기를 넘는 몫은 버린다
+			}
+			seen, short, bad := lzEngineSees(nf[a:b], len(u))
+			if bad || !bytes.Equal(seen, u) || (short && !(origShort && !whole)) {
+				return 0, fmt.Errorf("파일 %d: 게임 방식으로 풀어 보니 맞지 않음", f.Entry)
+			}
 		}
 		plans = append(plans, plan{start, nf, a, b})
 	}

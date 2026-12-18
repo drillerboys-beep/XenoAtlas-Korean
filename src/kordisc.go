@@ -23,8 +23,8 @@ type discSpec struct {
 }
 
 var discSpecs = [2]discSpec{
-	{"110ece1c6b0fdcd443df340fa7db30f4", "37cb975dd2ff5661cac9dfa2cc6a1b61", 718738272, 718484256, "247a790db8bb2f7dffe1a99d7e05de0f"},
-	{"f942f416066a6473226b21a1504416f3", "e1dc2089ca292cbb581c05c121b499b9", 688700880, 724263120, "ea0724f80f50732848382a385473650d"},
+	{"110ece1c6b0fdcd443df340fa7db30f4", "37cb975dd2ff5661cac9dfa2cc6a1b61", 718738272, 718484256, "fbfc4e16f1d0db5f7ddabf2e0e51f6ce"},
+	{"f942f416066a6473226b21a1504416f3", "e1dc2089ca292cbb581c05c121b499b9", 688700880, 724263120, "9b3738f3b145e1c628d32feab079944c"},
 }
 
 func korBinName(n int) string { return fmt.Sprintf("Xenogears KOR (Disc %d).bin", n) }
