@@ -196,6 +196,11 @@ func handedOver(start time.Time) bool {
 	return err == nil && !st.ModTime().Before(start.Add(-2*time.Second))
 }
 
+// dataMoving: 게임이 데이터를 게임 폴더로 옮기는 중인가(scripts/data_folder.gd 의 data.moving·data.moving.txt)
+func dataMoving(game string) bool {
+	return exists(filepath.Join(game, "data.moving")) || exists(filepath.Join(game, "data.moving.txt"))
+}
+
 // afterUpdateSwitch: 방금 끝난 게임이 업데이트를 넘기고 꺼진 것이면, 업데이트가 끝나기를 기다렸다가
 // 다시 켜진 원래 게임을 닫고 한국어판으로 켤지 묻는다. true 면 한국어판을 다시 켠다.
 func afterUpdateSwitch(game string, start time.Time) bool {
@@ -237,9 +242,13 @@ func afterUpdateSwitch(game string, start time.Time) bool {
 		logLine(game, "다시 켜진 원래 게임이 없음: 한국어판을 켬")
 		return true
 	}
-	text := "XenoAtlas 업데이트가 끝났습니다.\n\n지금 켜진 것은 원래(영어) XenoAtlas입니다.\n\n[확인]  그 창을 닫고 한국어판을 켭니다\n[취소]  그대로 둡니다"
+	text := "XenoAtlas 업데이트가 끝났습니다.\n\n지금 켜진 것은 원래 XenoAtlas입니다(메뉴가 영어나 일본어로 보입니다).\n\n[확인]  그 창을 닫고 한국어판을 켭니다\n[취소]  그대로 둡니다"
 	if strings.HasPrefix(result, "refused") {
-		text = "XenoAtlas 업데이트가 적용되지 않았습니다(바뀐 것 없음).\n\n지금 켜진 것은 원래(영어) XenoAtlas입니다.\n\n[확인]  그 창을 닫고 한국어판을 켭니다\n[취소]  그대로 둡니다"
+		text = "XenoAtlas 업데이트가 적용되지 않았습니다(바뀐 것 없음).\n\n지금 켜진 것은 원래 XenoAtlas입니다(메뉴가 영어나 일본어로 보입니다).\n\n[확인]  그 창을 닫고 한국어판을 켭니다\n[취소]  그대로 둡니다"
+	}
+	if gameUsesOneFolder(game) {
+		// 98f7f601a 부터: 원래 게임이 켜지자마자 「게임 데이터를 게임 폴더로 옮길까요?」를 물을 수 있다(원래 게임이라 일본어·영어)
+		text += "\n\n※ 게임 창에 데이터 폴더 질문(ゲームのフォルダに移しますか? / Move it to the game's folder?)이 떠 있으면 답하지 말고 [확인]을 누르세요. 한국어판에서 같은 질문을 한국어로 다시 묻습니다."
 	}
 	time.Sleep(3 * time.Second) // 게임 창이 뜰 틈
 	if msgBox(text, mbOKCancel|mbIconInfo) != idOK {
@@ -253,6 +262,12 @@ func afterUpdateSwitch(game string, start time.Time) bool {
 			}
 		}
 		return false
+	}
+	if dataMoving(game) {
+		// 원래 게임에서 이미 「옮기기」를 골라 옮기는 중: 끝날 때까지 닫지 않는다
+		logLine(game, "원래 게임이 데이터를 게임 폴더로 옮기는 중: 끝나기를 기다림")
+		for t0 := time.Now(); dataMoving(game) && time.Since(t0) < 60*time.Minute; time.Sleep(time.Second) {
+		}
 	}
 	for _, pid := range procsNamed(game, origName(game)) {
 		askClose(pid)
