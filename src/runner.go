@@ -71,9 +71,7 @@ func gameEnv(game string) []string {
 	if os.Getenv("ATLAS_LOCALE") == "" {
 		env = append(env, "ATLAS_LOCALE=ko") // 메뉴 언어 「자동」이 시스템 언어와 상관없이 한국어로
 	}
-	if os.Getenv("ATLAS_UPDATE_ENGINE") == "" {
-		env = append(env, koUpdateEngineOff)
-	}
+	env = append(env, koEnvOff()...)
 	if exists(filepath.Join(game, "data", "game", "disc1.json")) {
 		env = append(env, "ATLAS_DATA_DIR="+filepath.Join(game, "data"))
 	}

@@ -238,6 +238,22 @@ func koRunning() bool {
 // 업데이트 화면은 받는 곳만 알려 주고(22071 빌드까지와 같음), 원래 게임을 켜면 그 버튼으로 설치할 수 있다.
 const koUpdateEngineOff = "ATLAS_UPDATE_ENGINE=0"
 
+// koSameAs98: 865b262f2(12-19)에 생긴 「플레이 언어의 텍스트를 따르는 장소 이름·세이브 제목」은 한국어 모드(한글패치 디스크)에서
+// 엔진의 글자 변환(SJIS 영문·악센트·키릴 표)을 거쳐 화면에 나오므로 한글이 빠지거나 엉뚱한 영문 조각이 될 수 있다.
+// 한국어판에서는 엔진이 마련해 둔 끄는 스위치로 98f7f601a 까지와 같게 둔다(사용자가 직접 정한 값이 있으면 그대로).
+var koSameAs98 = []string{"ATLAS_LANG_PLACE_TITLES", "ATLAS_CARD_PLACE_BY_STORY", "ATLAS_SAVE_PLACE_BY_STORY"}
+
+// koEnvOff: 한국어판 실행 때 끄는 스위치 전체(정해 둔 값이 없을 때만)
+func koEnvOff() []string {
+	var out []string
+	for _, k := range append([]string{"ATLAS_UPDATE_ENGINE"}, koSameAs98...) {
+		if os.Getenv(k) == "" {
+			out = append(out, k+"=0")
+		}
+	}
+	return out
+}
+
 // wrapRun: 스팀 시작 옵션용.  xenoatlas-ko-patch-linux --wrap %command%
 // 게임 앞뒤 처리를 하고 그 사이에 스팀이 준 명령(프로톤 + XenoAtlas_ko.exe 등)을 그대로 실행한다.
 func wrapRun(game, self string, cmdline []string) int {
@@ -277,8 +293,8 @@ func wrapRun(game, self string, cmdline []string) int {
 	if os.Getenv("ATLAS_LOCALE") == "" {
 		c.Env = append(c.Env, "ATLAS_LOCALE=ko") // 메뉴 언어 「자동」이 시스템 언어와 상관없이 한국어로
 	}
-	if code != 2 && os.Getenv("ATLAS_UPDATE_ENGINE") == "" {
-		c.Env = append(c.Env, koUpdateEngineOff)
+	if code != 2 {
+		c.Env = append(c.Env, koEnvOff()...)
 	}
 	err := c.Run()
 	if game != "" {
@@ -310,6 +326,7 @@ func winLauncher(rel string, hook bool, id16 string) string {
 	b := "@echo off\r\ncd /d \"%~dp0\"\r\nset \"ATLAS_CRASH_SEND=0\"\r\n" +
 		"if not defined ATLAS_LOCALE set \"ATLAS_LOCALE=ko\"\r\n" +
 		"if not defined ATLAS_UPDATE_ENGINE set \"" + koUpdateEngineOff + "\"\r\n" +
+		batOff(koSameAs98) +
 		"if exist \"%~dp0data\\game\\disc1.json\" set \"ATLAS_DATA_DIR=%~dp0data\"\r\n"
 	run := func(wait string) string {
 		return "set \"KD=%APPDATA%\\XenoAtlas\\data\"\r\n" +
@@ -344,6 +361,7 @@ func linuxLauncher(rel string, hook bool, id16 string, play bool) string {
 		"DIR=\"$(cd \"$(dirname \"$(readlink -f \"$0\")\")\" && pwd)\"\nexport ATLAS_CRASH_SEND=0\n" +
 		"export ATLAS_LOCALE=\"${ATLAS_LOCALE:-ko}\"\n" +
 		"export ATLAS_UPDATE_ENGINE=\"${ATLAS_UPDATE_ENGINE:-0}\"\n" +
+		shOff(koSameAs98) +
 		"[ -f \"$DIR/data/game/disc1.json\" ] && export ATLAS_DATA_DIR=\"$DIR/data\"\n"
 	if play {
 		b += "K=\"$DIR/" + koPatchLinux + "\"\n" +
@@ -362,5 +380,21 @@ func linuxLauncher(rel string, hook bool, id16 string, play bool) string {
 		"\"$DIR/XenoAtlas_ko.x86_64\" \"$@\" \"${KA[@]}\"\nrc=$?\n" +
 		"[ -x \"$P\" ] && \"$P\" --after-game --quiet --no-pause \"$DIR\" >/dev/null 2>&1\n" +
 		"exit $rc\n"
+	return b
+}
+
+func batOff(keys []string) string {
+	b := ""
+	for _, k := range keys {
+		b += "if not defined " + k + " set \"" + k + "=0\"\r\n"
+	}
+	return b
+}
+
+func shOff(keys []string) string {
+	b := ""
+	for _, k := range keys {
+		b += "export " + k + "=\"${" + k + ":-0}\"\n"
+	}
 	return b
 }
