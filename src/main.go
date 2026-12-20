@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const patchVersion = "1.4.1"
+const patchVersion = "1.4.2"
 const markName = "한국어패치_설치정보.json"
 const launcherWin = "제노기어스 아틀라스 한국어판.bat"    // 예비(같은 일을 함)
 const launcherExeWin = "제노기어스 아틀라스 한국어판.exe" // 실행기: 이 프로그램의 사본
@@ -308,6 +308,16 @@ func install(game, self string, rebuild bool) {
 				fail("XenoAtlas.pck 안에 %s 파일이 없습니다. 버전이 다릅니다", name)
 			}
 			skippedAll += n
+			continue
+		}
+		use := 0
+		for _, e := range ui.Scripts[name] {
+			if e.forBuild(build, known) {
+				use++
+			}
+		}
+		if use == 0 {
+			// 이 빌드에 쓸 항목이 없는 스크립트(예: 865b262f2 에서 생긴 문구만 있는 스크립트)는 원래대로 둔다
 			continue
 		}
 		raw, err := pck.read(name)

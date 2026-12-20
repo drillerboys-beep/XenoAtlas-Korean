@@ -59,7 +59,7 @@
 |---|---|---|
 | ① 한글패치 1.4 | [기그그그 님 블로그 게시물](https://blog.naver.com/hyunjun0803jun/224086745609) (꼭 이 게시물에서) | `Xenogears.zip` (풀지 않아도 됨) |
 | ② XenoAtlas V1.0 | [MEGA 다운로드](https://mega.nz/file/erQRTbRT#t2gWpOcG-VmntXG4Np5jEToQPaUZy3zn0S0IgOZ8CXY) · 링크가 안 되면 [XenoAtlas Discord](https://discord.com/invite/9vGrmzvsMt) 공지 | `XenoAtlas_V1.0.zip` |
-| ③ 이 한국어 패치 | 이 페이지 오른쪽 **Releases** | `XenoAtlas-Korean_v1.4.1.zip` |
+| ③ 이 한국어 패치 | 이 페이지 오른쪽 **Releases** | `XenoAtlas-Korean_v1.4.2.zip` |
 
 그리고 **내가 가진 제노기어스 북미판 디스크 2장**을 ImgBurn 같은 프로그램으로 뜬 **`bin` 2개 + `cue` 2개**가 필요합니다.
 
@@ -70,7 +70,7 @@
 1. `XenoAtlas_V1.0.zip` 압축을 풉니다. 위치는 아무 데나 괜찮습니다(예: `D:\Games\XenoAtlas`). **`Program Files` 와 바탕화면은 피하세요.**
 2. 북미판 `bin` 2개 + `cue` 2개를 XenoAtlas 폴더 안 **`Discs`** 폴더에 넣습니다.
 3. 한글패치 **`Xenogears.zip`** 을 XenoAtlas 폴더 안에 넣습니다. 압축은 풀지 않습니다.
-4. `XenoAtlas-Korean_v1.4.1.zip` 을 풀어 나온 **`XenoAtlas-Korean` 폴더**도 XenoAtlas 폴더 안에 넣습니다.
+4. `XenoAtlas-Korean_v1.4.2.zip` 을 풀어 나온 **`XenoAtlas-Korean` 폴더**도 XenoAtlas 폴더 안에 넣습니다.
 
 ```
 XenoAtlas\
@@ -236,6 +236,11 @@ XenoAtlas\
 ---
 
 ## 바뀐 점
+
+**1.4.2**
+
+- **XenoAtlas 최신 빌드(865b262f2, V1.1, 12-19 배포)를 지원합니다.** 새 화면과 문구(추가 기능 버튼, 텍스트별 메모리 카드로 세이브 복사, 아이템 정리 버튼, 무게 단위, 디스크 가져오기 오류 안내, 텍스처 팩 읽기 등) 134곳을 번역했습니다. 12-15·12-16·12-17·12-18 빌드도 그대로 됩니다.
+- 업데이트 소식 23줄을 한국어로 더했습니다(12-19 빌드 6줄, 다시 정리된 12-18 빌드 소식 17줄).
 
 **1.4.1**
 
